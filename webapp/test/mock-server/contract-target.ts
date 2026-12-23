@@ -42,13 +42,33 @@ export function apiBase(): string {
   return `${origin}/api/v2`;
 }
 
+async function fetchRead(path: string, init?: RequestInit): Promise<{ res: Response; body: ArrayBuffer }> {
+  const res = await fetch(`${apiBase()}${path}`, init);
+  return { res, body: await res.arrayBuffer() };
+}
+
+/**
+ * A request to the emulator now and then never answers, and takes the whole
+ * test or hook timeout with it. Give up early, name the request, and try once
+ * more; a second stall fails.
+ */
+async function fetchWithDeadline(path: string, init?: RequestInit): Promise<{ res: Response; body: ArrayBuffer }> {
+  const attempt = () => fetchRead(path, { ...init, signal: AbortSignal.timeout(15_000) });
+  try {
+    return await attempt();
+  } catch (error) {
+    if (!(error instanceof Error && error.name === 'TimeoutError')) throw error;
+    console.warn(`contract: no answer to ${init?.method ?? 'GET'} ${path} within 15 s, retrying once`);
+    return attempt();
+  }
+}
+
 /**
  * `fetch`, with the body read before it returns. A response nobody consumes
  * holds its connection open, and the firmware has a dozen sockets in all.
  */
 export async function api(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(`${apiBase()}${path}`, init);
-  const body = await res.arrayBuffer();
+  const { res, body } = onDevice ? await fetchWithDeadline(path, init) : await fetchRead(path, init);
   const nullBody = [101, 204, 205, 304].includes(res.status);
   return new Response(nullBody ? null : body, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
