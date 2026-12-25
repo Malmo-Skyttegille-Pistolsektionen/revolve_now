@@ -42,13 +42,43 @@ export function apiBase(): string {
   return `${origin}/api/v2`;
 }
 
+async function fetchRead(path: string, init?: RequestInit): Promise<{ res: Response; body: ArrayBuffer }> {
+  const res = await fetch(`${apiBase()}${path}`, init);
+  return { res, body: await res.arrayBuffer() };
+}
+
+/**
+ * A request to the emulator now and then never answers, and takes the whole
+ * test or hook timeout with it. Give up early and name the request. Try once
+ * more only if it is safe to repeat: a stalled mutation may already have landed.
+ */
+async function fetchWithDeadline(
+  path: string,
+  init: RequestInit | undefined,
+  repeatable: boolean,
+): Promise<{ res: Response; body: ArrayBuffer }> {
+  const attempt = () => fetchRead(path, { ...init, signal: AbortSignal.timeout(15_000) });
+  try {
+    return await attempt();
+  } catch (error) {
+    if (!(error instanceof Error && error.name === 'TimeoutError')) throw error;
+    const stalled = `contract: no answer to ${init?.method ?? 'GET'} ${path} within 15 s`;
+    console.warn(repeatable ? `${stalled}, retrying once` : stalled);
+    if (!repeatable) throw error;
+    return attempt();
+  }
+}
+
 /**
  * `fetch`, with the body read before it returns. A response nobody consumes
  * holds its connection open, and the firmware has a dozen sockets in all.
  */
-export async function api(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(`${apiBase()}${path}`, init);
-  const body = await res.arrayBuffer();
+export async function api(
+  path: string,
+  init?: RequestInit,
+  repeatable = (init?.method ?? 'GET') === 'GET',
+): Promise<Response> {
+  const { res, body } = onDevice ? await fetchWithDeadline(path, init, repeatable) : await fetchRead(path, init);
   const nullBody = [101, 204, 205, 304].includes(res.status);
   return new Response(nullBody ? null : body, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
@@ -112,11 +142,16 @@ export function setUpTarget(seed: MockSeed): void {
 }
 
 async function send(method: string, path: string, body?: unknown, token?: string): Promise<Response> {
-  return api(path, {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  return api(
+    path,
+    {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    // The reset calls set a state, so a second one is harmless; a second delete is a 404.
+    method !== 'DELETE',
+  );
 }
 
 function must(res: Response, what: string): void {
