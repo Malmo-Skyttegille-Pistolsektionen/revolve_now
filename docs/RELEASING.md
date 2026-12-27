@@ -185,9 +185,9 @@ upload still writes and boots whatever was on the board before.
 
 ## The workflows
 
-`.github/workflows/release.yml` is self-contained: it calls no workflow from any
-other repository. The two helpers it needs are local composite actions —
+`.github/workflows/release.yml` calls no workflow from any other repository; its
+one outside input is the org's `cliff.toml` (`.github` repo, `main`). The two helpers it needs are local composite actions —
 `.github/actions/setup-git-cliff` (a pinned, checksum-verified binary) and
 `.github/actions/check-version` (bare-semver shape check, with a named error for
-the `v` and component-prefix mistakes). `.github/cliff.toml` is the
+the `v` and component-prefix mistakes). The org's `cliff.toml` is the
 single git-cliff config: one product, one tag line, one config.

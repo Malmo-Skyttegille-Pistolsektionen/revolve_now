@@ -32,7 +32,7 @@ jobs:
           submodules: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.15.2'
+          python-version: '3.15.3'
 
       # Inlined rather than using pre-commit/action, which is a four-step
       # composite doing exactly this. Upstream describes it as maintenance-only
@@ -65,14 +65,14 @@ jobs:
 
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.15.2'
+          python-version: '3.15.3'
 
       # PyYAML is for check_workflow_permissions.py below, rather than
       # whatever the runner image happens to ship.
       - name: Install yamllint and PyYAML
         run: |
           # renovate: datasource=pypi depName=PyYAML
-          pip install PyYAML==6.0.3
+          pip install PyYAML==6.0.5
           # renovate: datasource=pypi depName=yamllint
           pip install yamllint==1.38.0
 
@@ -82,7 +82,7 @@ jobs:
         run: yamllint -c firmware/.yamllint .github .pre-commit-config.yaml firmware/.yamllint
 
       - name: actionlint
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7  # v2.2.0
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816  # v2.3.0
 
       # actionlint checks each workflow on its own and never compares the two
       # sides of a reusable-workflow call, so it cannot see a caller granting
@@ -112,14 +112,14 @@ jobs:
           submodules: false
       - uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.15.2'
+          python-version: '3.15.3'
 
       - name: Install pytest
         run: |
           # renovate: datasource=pypi depName=pytest
           python -m pip install pytest==9.2.0
           # renovate: datasource=pypi depName=pyyaml
-          python -m pip install pyyaml==6.0.3
+          python -m pip install pyyaml==6.0.5
 
       - name: pytest
         run: python -m pytest -p no:cacheprovider firmware/tools firmware/scripts .github/scripts
