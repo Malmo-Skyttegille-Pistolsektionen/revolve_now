@@ -2114,53 +2114,33 @@ window* (D-39's gate) — it would make the backup a file to guard, for no gain
 on the board that needs it. *Replace-all restore* — deleting what is on a board
 to make it a copy is a step nobody should take by uploading a file.
 
-## D-49 — A second board line, "PCBA", built for full JLCPCB assembly from verified parts *(Decided 2026-10-06)*
+## D-49 — A second board line, "PCBA", built for full JLCPCB assembly from verified parts *(Decided 2026-10-06, updated 2026-12-27 for main board rev 2)*
 
-**Decision:** a second board line, **Revolve Now PCBA**, is designed so that
-JLCPCB can deliver it fully assembled — every part an in-stock LCSC number,
-every footprint one that part's drawing confirms. It lives in `hardware/pcba/`
-with its own revision count, starting at PCBA rev 1. The hand-built line stays
-in `hardware/` under its own count, because its designer is expected to keep
-revising it; the two are different boards, not two states of one. PCBA rev 1
-is a separate pull request, not stacked on the rev 1 one, so each can be
-reviewed on its own.
+**Decision:** the club also wants a main board that JLCPCB can deliver fully
+assembled: every part an in-stock LCSC number, every footprint one that part's
+drawing confirms. It is the hand-built main board (`hardware/main/`, rev 2)
+with only the changes sourcing forces; those live in `hardware/pcba/`. The
+hand-built board stays its designer's to revise.
 
-**Four changes are decided; the rest of the hand-built rev 1 review (#436) stands:**
+**What rev 2 settled:** the FT232RL is gone in favour of native USB, and the
+status LED is a single WS2812B behind a 74AHCT1G125, so the planned APA102
+replacement is moot. The Pulse J0026D21BNL Ethernet jack is now stocked at
+LCSC, so it stays; the HanRun HR911105A is the fallback.
 
-- **Native USB replaces the FT232RL.** USB-C D+/D− go to GPIO20/19 through
-  22 Ω series pads; `U7`, `Q1`, `Q2` go. The BOOT button keeps its own 10 k
-  pull-up on GPIO0 and TX0/RX0/GND stay on pads, because Espressif's design
-  guide keeps the UART download path and the USB port disappears on a crash
-  or in deep sleep. Saves about $7.50 a board and frees GPIOs.
-- **HanRun HR911105A for the Ethernet jack.** The Pulse J0026D21BNL has no
-  LCSC stock. The HanRun carries the same functions on different pins —
-  separate TX and RX centre taps, so the termination network is unchanged —
-  and needs a new footprint.
-- **Ckmtw R-RJ45R08P-A004 for the output and trigger jacks.** The hand-built rev 1's
-  footprint (2.54 mm row pitch, Ø2.4 mm pegs 15 mm apart) matches none of the
-  stocked jacks, which all have 1.78 mm rows.
-- **SK9822 for the status LEDs**, driven by two 74AHCT1G125 buffers instead
-  of inverting transistors. The APA102 is out of stock; the SK9822 is
-  pin-identical and fits the same footprint, and its 3.75 V input threshold
-  is why the level shifter exists.
+**Still needs a change or an answer:** the output and trigger jack footprint
+matches no jack checked so far. `hardware/pcba/SOURCING.md` lists this and the
+other open parts.
 
-**Nothing goes into the design unverified.** Each part change in
-`hardware/pcba/SOURCING.md` names the datasheet it was checked against; a
-value nobody can source from a datasheet or from the designer is left
-unfitted rather than guessed. `R43` (the fourth trigger channel) is the case
-in point: its voltage is a question to the designer, not a design choice.
+**Nothing goes into the design unverified.** A part is verified only once its
+datasheet or drawing has been read; a value nobody can source is left open
+rather than guessed.
 
 **Why fully assembled:** the club has three boards and no one whose job is
 soldering 0603 parts. A board that arrives working is the only one that gets
 built more than once.
 
-**Rejected:** *ordering the hand-built rev 1 copper assembled* — with every part fitted the
-DAC has no ground return (M1) and GPIO0 is pulled low at reset (M2), so it
-could not work as drawn. *Pulse jack via JLC global sourcing* — no layout
-change, but several dollars more per jack and weeks of lead time for one part.
-*One revision count for both lines* ("rev 2", "rev 2A", "rev C1") — a letter
-inside one counter would say one board has two states, when the two will be
-revised independently by different people.
+**Rejected:** *a separate redesign with its own schematic* — rev 2 already
+fixes the faults that made rev 1 impossible to order as drawn.
 
 ## D-50 — A bank is level-driven or a pulsed latching relay, chosen per bank *(Decided 2026-10-27)*
 
