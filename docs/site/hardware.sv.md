@@ -1,5 +1,10 @@
 # Hårdvara och inkoppling
 
+!!! warning "Kretskorten är fortfarande under utveckling"
+
+    Innan du beställer egna kort, [kontakta oss](https://github.com/Malmo-Skyttegille-Pistolsektionen/revolve_now/issues), så att du inte
+    beställer något som ännu inte fungerar till 100 %.
+
 Så här måste en tavelanläggning vara beskaffad, elektriskt, innan ett kort kan
 styra den — det en klubbmedlem som sätter upp en andra enhet behöver innan
 något annat på den här webbplatsen är till nytta.
