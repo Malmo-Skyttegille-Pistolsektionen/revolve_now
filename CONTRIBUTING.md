@@ -169,15 +169,40 @@ committing — a hook that modified a file has not passed yet.
 
 - **Work on a branch and open a pull request.** Never push to `main`.
 - **[Conventional Commits](https://www.conventionalcommits.org/)** for the
-  commit subject and the PR title. CI checks the title.
+  commit subject and the PR title, described below. CI checks the title.
 - **Sign off every commit**: `git commit -s`. See
   [Developer Certificate of Origin](#developer-certificate-of-origin) below.
-- **A breaking API change must be marked** `!` or `BREAKING CHANGE:`. The
-  release version is computed from the commits and nothing reads the specs, so
-  an unmarked breaking change ships under a minor bump.
 - **Stage explicit paths.** Never `git add -A`, `git add .` or `commit -a`.
   This is not style: a generated file carrying WiFi credentials reached this
   public repository that way.
+
+### Titles and commit subjects
+
+```
+type(scope): short description
+```
+
+- **type** is the kind of change: `feat` (something new), `fix` (a correction),
+  `docs`, `test`, `refactor` or `chore`.
+- **scope** is the part it touches: `firmware`, `webapp`, `hardware` and so on.
+- **description** says what changed, clearly enough to be read on its own. For
+  hardware, say which board.
+
+So `feat(hardware): add rev 3 of the controller board`, not `rev3`.
+
+### What the release reads
+
+Merges are squashed: the PR title becomes the subject on `main`, and the branch's
+commit messages together become the body. The next version number is computed
+from both (see [`docs/RELEASING.md`](docs/RELEASING.md)): `feat:` bumps the
+minor, `fix:` the patch, and a breaking change the major (the minor while below
+1.0).
+
+**Mark a breaking API change** with `!` in the title or a `BREAKING CHANGE:`
+footer. Nothing reads the specs, so an unmarked one ships as a smaller bump. A
+`BREAKING CHANGE:` footer in *any* branch commit counts, even one copied from a
+template or written about an intermediate step, and CI then requires the `!` in
+the title.
 
 ## Developer Certificate of Origin
 
