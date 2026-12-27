@@ -1,5 +1,13 @@
 # PCBA rev 1 — sourcing and verification
 
+> [!WARNING]
+> **UNTESTED EXPLORATION. DO NOT ORDER OR BUILD FROM THIS.**
+>
+> - **Not tested:** no PCBA board exists, and nothing has been run on hardware.
+> - **Not verified by a person:** where this says "verified" or "checked", it means a part was compared with its datasheet or drawing. No human has reviewed or signed off that work.
+> - **Not ordered from any factory:** the JLCPCB figure is a price quote only.
+> - **Based on rev 1:** the board in use is rev 2.
+
 What goes on the PCBA rev 1 board — the line that JLCPCB delivers assembled, kept apart from Franz's hand-built line in `hardware/`, which has its own revision count — which LCSC part it is, and what each choice was
 checked against. The design decision is [D-49](../../docs/DECISIONS.md); the
 review of the hand-built rev 1 that this board answers is on
