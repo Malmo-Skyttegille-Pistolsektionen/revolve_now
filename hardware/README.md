@@ -6,7 +6,7 @@
 > does not work 100 % yet.
 
 KiCad sources for the Revolve Now boards. Each board is kept at its current
-revision, rev 2; earlier revisions are not in the repository.
+revision; earlier revisions are not in the repository.
 
 | Directory | Board | KiCad project |
 |---|---|---|
@@ -22,13 +22,19 @@ the board directories and `lib/` side by side.
 
 ## Fabrication output
 
-Each board keeps what was sent to the fab in `<board>/fab/rev2/`:
+Each board keeps what was sent to the fab in `<board>/fab/rev<n>/`:
 
 | Path | What it is |
 |---|---|
 | `gerber/` | Gerbers and drill files, plotted output with the file names KiCad gave them |
-| `revolvenow_<board>_rev2.zip` | The same files, zipped for upload to the fab |
 | `revolvenow_<board>.pdf` | The schematic, printed to PDF |
+
+Zip files are not committed, since git cannot show what changed in them. To
+make the one a fab asks for, from this directory:
+
+```bash
+zip -j fab-upload.zip <board>/fab/rev<n>/gerber/*
+```
 
 Pictures of each board are in its README, rendered from the `.kicad_pcb` with
 `kicad-cli`.
