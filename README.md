@@ -93,6 +93,7 @@ should work.
 | [`webapp/`](webapp/README.md) | The React front end, embedded in the firmware's application image |
 | [`resources/`](resources/README.md) | Shipped programs and audio clips flashed onto the device |
 | [`hardware/enclosure/`](hardware/enclosure/README.md) | A 3D-printable box for the rev 2 main board |
+| [`hardware/`](hardware/README.md) | KiCad sources of the boards, with what was sent to the fab |
 | [`hardware/relay_box/`](hardware/relay_box/README.md) | A 3D-printable box for the rev 2 controller board, its relay board and the 230 V connectors |
 | [`docs/`](docs/) | The [decision log](docs/DECISIONS.md), [how releases are cut](docs/RELEASING.md), and the source of the documentation site |
 
