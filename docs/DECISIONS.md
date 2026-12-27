@@ -56,6 +56,12 @@ thought at the time). Dates: "Aug 2026" = earlier sessions; exact date where kno
 | D-43 | Uploads are converted to IMA ADPCM in the browser | Decided | 2026-10-03 |
 | D-44 | The product is Revolve Now, down to the firmware project name | Decided | 2026-10-03 |
 | D-45 | Swedish in the web app and the docs; the device keeps speaking English | Decided | 2026-10-04 |
+| D-46 | Wired Ethernet beside WiFi, probed at boot, with no onboarding of its own | Decided | 2026-10-06 |
+| D-47 | Updates from GitHub are found and checked by the browser; the device only receives an upload | Decided | 2026-10-06 |
+| D-48 | Backup and restore are the device's; a restore only adds, and never carries WiFi credentials | Decided | 2026-10-06 |
+| D-50 | A bank is level-driven or a pulsed latching relay, chosen per bank | Decided | 2026-10-27 |
+| D-51 | The control lock survives a restart, and setting it needs the button | Decided | 2026-10-28 |
+| D-52 | The configuration window opens for the one client that asked | Decided | 2026-10-30 |
 
 ## D-01 — Merge into a monorepo *(Decided, Aug 2026)*
 
@@ -1587,6 +1593,16 @@ has no E2E coverage of its accepted path. The ZIP layout is covered by
 `firmware/host_test/test_zip_writer`, whose expectations were checked against
 Python's `zipfile` and `unzip -t`.
 
+*Re-examined 2026-10-28, in the security audit:* the gate stays the window
+alone. Adding the control lock would again protect nothing while the lock is
+off and block a fault report while it is on. What remains exposed is a LAN
+client watching for somebody at the board to open the window; the five-minute
+window bounds it.
+
+*Superseded in part by D-52:* that remaining exposure was confirmed on a board
+(#656), and the window now opens for the one client that asked for it rather
+than for the network.
+
 ## D-40 — "Admin mode" is renamed `control-lock`, everywhere *(Decided 2026-08-26)*
 
 **Decision:** the write lock is called **`control-lock`** in every surface it
@@ -1726,6 +1742,10 @@ typed. **43 and 44** are UART0 and carry the serial console, which is the way
 back from a bad configuration — the same argument that already refuses 19/20 on
 the other socket. Both are now refused. One pin per board was typed once and
 got lucky; eight is eight chances.
+
+*Amended 2026-10-28:* octal mode takes **33 and 34** as well - ESP-IDF's
+ESP32-S3 GPIO notes list 33-37 as SPIIO4-7 and SPIDQS - so the refused range is
+33-37, leaving 20 pins rather than 22.
 
 **Staged, each stage its own PR.** (1) `rt_logic`, NVS and the pin driver, with
 no contract change — the bank vector, the migration from the pre-bank
@@ -1977,12 +1997,253 @@ client* (string-matching English prose is the failure D-19 was decided to
 end); *a Swedish-only app* (the English the tests and the e2e suite assert on
 would have become a second-class translation of itself).
 
+## D-46 — Wired Ethernet beside WiFi, probed at boot, with no onboarding of its own *(Decided 2026-10-06)*
+
+**Decision:** a board may carry a W5500 SPI Ethernet controller and connect to
+the range's router or switch by cable (#262). The firmware probes for one at
+every boot and, if it answers, runs it beside WiFi with a DHCP client; the
+server and mDNS answer on both. Its six pins are hardware configuration like
+any other (#144) — NVS over Kconfig, validated, collisions refused — with CS
+-1 meaning "none". The defaults are the PCB rev 1's U10 nets, so a module on
+the PoC and a populated PCB share one configuration.
+
+**Onboarding is unchanged.** A cable needs no credentials, so there is nothing
+to provision: the device takes a lease and is at `<hostname>.local`. Boot
+returns as soon as *either* interface has an address, and WiFi keeps joining
+in the background. The setup portal comes up only when neither can serve —
+WiFi has nothing to join or gave up, and Ethernet has no link or no lease
+within its grace — and a portal that then sees Ethernet get an address
+restarts into the normal path. While Ethernet serves, a WiFi that failed its
+initial join is retried every minute rather than abandoned.
+
+**Switches:** `wifiEnabled` and `ethEnabled` turn either interface off, never
+both. WiFi off holds only while Ethernet has an address at boot; otherwise WiFi
+is used anyway and the setup portal stays the fallback, so no setting can leave
+a board unreachable. A ten-second BOOT hold resets both to on.
+
+**Why probe rather than require the switch:** the probe is one register read
+and costs nothing on a board without the chip, so the stock image works with or
+without a module. `ethEnabled` off is for a board that needs those pins for
+something else.
+
+**Why the Ethernet address wins `DiagnosticsInfo.ipAddress`:** a cable is
+plugged in because it is the dependable link. `GET /wifi` and the new
+`GET /ethernet` each report their own address.
+
+**Rejected:** *USB-NCM, PPP or a serial HTTP shim* (#262's original options) —
+those serve a laptop at the bench, and the need is the device on the range
+network; the PCB's native USB pins are not wired anyway. *A DHCP server on the
+wired port* for direct laptop connections — plugged into a club LAN, it would
+hand out conflicting leases.
+
+## D-47 — Updates from GitHub are found and checked by the browser; the device only receives an upload *(Decided 2026-10-06)*
+
+**Decision:** Settings → Update (#518) checks GitHub's releases API when it
+opens, lists the releases with their notes, and lets the user pick one —
+newer, the same, or older behind a warning. The chosen release's
+`-ota.bin` is an ordinary browser download; the user then picks that file,
+the page compares its SHA-256 with the `digest` GitHub publishes for the
+asset, and uploads it through the existing `POST /api/v2/ota`. The firmware
+has no GitHub code and needs no internet. Uploading any OTA file stays beside
+it for a network with none.
+
+**Why the user carries the file:** the asset host
+(`release-assets.githubusercontent.com`) sends no CORS header, so no page can
+read the bytes — tested in Chromium for both the download URL and the API
+asset endpoint. Every product that automates this either downloads on the
+device (Shelly, Tasmota, OctoPrint, Pi-hole) or serves the files from a host
+of its own with CORS (WLED, OpenWrt, Meshtastic). Both were rejected below.
+
+**Rejected:** *the device downloads* — built and working on hardware, but it
+puts a GitHub dependency, TLS and a certificate bundle in the firmware, and
+needs the device itself to have internet. *A copy on Pages or a CORS proxy* —
+the GitHub release stays the single source of truth.
+
+**Downgrades** are allowed and confirmed: newer versions may store settings
+or programs in ways an older one cannot read, and a version older than the
+first with this page can only be left by uploading a file.
+
+**Integrity:** the published SHA-256, checked in the page with a JavaScript
+hash (`crypto.subtle` needs https; the device serves http), then the device's
+own project and image checks. Nothing is signed: secure boot is not enabled.
+
+## D-48 — Backup and restore are the device's; a restore only adds, and never carries WiFi credentials *(Decided 2026-10-06)*
+
+**Decision:** `GET /backup` streams one stored ZIP of everything a club has put
+on a board — uploaded programs and clips, and the hardware configuration as
+overrides of the compiled defaults — and `POST /restore` reads it back as it
+arrives (#520). The archive's layout and every restore rule live in
+`rt_logic/backup.h`; the mock mirrors them.
+
+**On the device, not replayed by the web app.** The web app could have built
+the file from existing endpoints and restored it through `POST /programs`,
+`POST /audios` and `PUT /config/hardware`. One device-side file means one
+download and one upload, a backup any client can take with `curl`, and the
+renumbering of clips under the programs that play them done once, in tested
+code, rather than in every client.
+
+**A restore only adds.** Clips and programs get new ids and nothing is deleted.
+One identical to an upload already present — the same program, or a clip with
+the same title and bytes — is skipped, so restoring twice is harmless. Each
+item goes through the checks an upload would and is refused on its own; only a
+file that is not a backup, or one in a newer `formatVersion`, is refused whole,
+and that is decided from `backup.json` (`contracts/backup.schema.json`)
+before anything is applied.
+
+**No WiFi credentials, ever.** Nothing else in the API returns the password,
+and a backup is a file people pass around. A board that has lost its
+credentials has to join a network through the setup portal before it can be
+reached to restore anyway. The manifest says `includesWifiCredentials: false`
+so a reader does not have to wonder.
+
+**Hardware behind the window; the name opt-in.** Restoring the hardware
+configuration needs the configuration window, as `PUT /config/hardware` does;
+with it shut the rest is restored and the hardware is reported as skipped. The
+result is this build's defaults with the backup's overrides, so a board built
+for other hardware keeps its own defaults for whatever nobody changed. The
+hostname and display name come back only when asked for: two boards answering
+to one name is what restoring them onto a second board does.
+`targetsShownAtBoot` is never restored (D-31).
+
+**The upload ceiling moves to the `userdata` partition.** A restore carries all
+of it, which makes it the largest upload, so the server-wide ceiling is sized
+for it and `POST /ota` bounds itself against the slot.
+
+**Rejected:** *a web-app-side backup* — above. *Credentials behind the BOOT
+window* (D-39's gate) — it would make the backup a file to guard, for no gain
+on the board that needs it. *Replace-all restore* — deleting what is on a board
+to make it a copy is a step nobody should take by uploading a file.
+
+## D-50 — A bank is level-driven or a pulsed latching relay, chosen per bank *(Decided 2026-10-27)*
+
+**Decision:** each bank has a `drive` (#636). `level`, the default and every
+bank before this, holds one pin at the shown or hidden level. `latching` drives
+a latching relay: `gpio` is pulsed to show the bank and `hideGpio` to hide it,
+each for `pulseMs` (default 100, 10–1000), with both pins released between
+pulses. `activeLow` keeps one meaning — which level is active — so on a
+latching bank it is the pulse level.
+
+**Per bank, beside level rather than instead of it.** The relay box is the
+first latching hardware; the PCB rev 1 and the PoC stay level-driven, and one
+device may mix the two. The pulse length is per bank for the same reason the
+polarity is (D-41): it belongs to the relay on that bank.
+
+**At boot a latching bank is pulsed to its boot state.** A latching relay keeps
+whatever it held at power-off and cannot be read back, so the only way to make
+D-31 true is to tell it. Both pins are set released before either is
+configured as an output, so nothing pulses before that deliberate one.
+
+**Show and hide never overlap.** A command arriving mid-pulse releases the
+other pin first, cutting the old pulse short rather than queueing behind it.
+
+**What a latching bank reports is what was last sent.** `padLevel` reads the
+show pin, which rests released, so diagnostics gains `drive` and `shown` and the
+web app shows "last sent" for those banks rather than a pad level that says
+nothing.
+
+**Additive.** The three fields are optional in a request, and an omitted one
+keeps the bank's current value, so a client that predates them cannot turn a
+latching bank back into a level one by saving. A drive a firmware does not
+know, read from NVS, stays `level`.
+
+**Rejected:** *a device-wide drive* — it forbids the mixed device, for no
+saving. *One toggle pin per bank* — `docs/site/hardware.md` already rules out
+hardware that moves on each pulse; a toggled relay drifts out of step with the
+device the first time a pulse is missed. *Holding the coil for the whole state*
+— that is a level bank, and what a latching relay exists to avoid.
+
+## D-51 — The control lock survives a restart, and setting it needs the button *(Decided 2026-10-28)*
+
+**Decision:** the control lock's password is kept in NVS as a verifier — a
+16-byte random salt and a 32-byte PBKDF2-HMAC-SHA256 key
+(`kControlLockKdfIterations` rounds), never the password — and restored at
+boot. Sessions stay in RAM: after a restart the lock is still on and every
+client logs in again. `POST /control-lock/enable` needs the configuration
+window (three presses of BOOT). `POST /control-lock/disable` takes a session
+**or** an open window.
+
+**Why.** Before this, the lock lived in RAM and the first caller after a boot
+set the password. So anything that rebooted the device unlocked it, and
+whoever asked first afterwards owned it. The security audit found three ways
+to cause such a reboot without logging in (#639, #640, #646). Fixing those
+closed the known ones, not the class. A persisted lock no longer cares how the
+device restarted.
+
+**Why the button to set it.** Persistence alone would make "first caller sets
+the password" permanent rather than until the next power-cycle. The window is
+the proof of presence the device already has (#144, D-39). It is not held shut
+by a run, unlike for hardware configuration: locking the device mid-run is a
+reasonable thing to want.
+
+**Why the button can also turn it off.** A restart is no longer the way back
+from a forgotten password, so somebody at the board has to have one that keeps
+the uploads and the settings. A factory reset still works, and takes the lock
+with it, because it erases the whole NVS partition.
+
+**What a build without a button does.** It has nothing to press, so it can turn
+the lock on without the window, as before, but it can only turn it off with a
+session. The QEMU profile sets `CONFIG_RT_CONTROL_LOCK_NEEDS_WINDOW=n`, because
+its GPIO0 reads pressed from boot and the window can never open, and the E2E
+suite turns the lock on before every spec.
+
+**Contract.** A breaking change taken before 1.0.0: `enable` gains a `403`, and
+`disable` accepts a request it used to refuse. Recorded in
+`contracts/README.md` with the other pre-release exceptions.
+
+## D-52 — The configuration window opens for the one client that asked *(Decided 2026-10-30)*
+
+**Decision:** three presses of BOOT open the configuration window for one
+client, not for the network. A client first calls `POST
+/api/v2/config-window/request` and receives a 16-byte random token; the
+presses then grant the window to the one request waiting. With more than one
+waiting they grant nobody, and each of those clients reads `conflict` from
+`GET /api/v2/config-window`. Every route behind the window — the bundle
+(D-39), `PUT` and `reset` of the hardware configuration, the WiFi scan and
+`PUT`, the hardware part of a restore, and the control lock's `enable` and
+window-based `disable` (D-51) — requires the token in `X-Config-Window`. The
+logic is `rt::ConfigWindow`, host-tested.
+
+**Why.** The window was one device-wide deadline, and every guard checked only
+that. On a board (#656), a client that was not at the board downloaded the
+coredump while somebody else had opened the window, and turned the control
+lock on and off without a password. The `configWindow` event told it when.
+
+**Why the presses come last.** The obvious binding — give a token to the first
+client that claims the window after the presses — is the race the setup portal
+had, where whoever polls fastest wins (#642). Making the presses the final step
+that commits exactly one waiting request, and nothing when there are several,
+is the same shape #642 gave the portal. Somebody polling with their own
+requests turns the presses into a conflict, and can keep doing so while they
+stay on the network; they cannot take the window. A conflict shows magenta on
+the LED, a grant cyan.
+
+**What it does not fix.** Pressing BOOT without having asked, while another
+client's request is the only one waiting, grants that client. The web app never
+says "press BOOT" until it has asked. At most four requests wait at once, and a
+fifth is refused (`409 /problems/config_window_busy`): evicting the oldest would
+let a flood leave its own request as the only one.
+
+**What stays public.** The `configWindow` event still says whether a window is
+open, and is now about the window whoever holds it. `writeWindow` in `GET
+/config/hardware` is about the client asking. Neither can be used without the
+token.
+
+**Kept.** Five minutes, and a run holds the window shut except for the control
+lock (D-51). Asking again with the token held renews an open window at the
+next presses. The token is its own header and never a cookie, so a cross-site
+form cannot carry it, and it is not the control lock's token. A build without a
+button still treats every client as holding the window; the QEMU profile's
+stuck GPIO0 means a request waits there and is never granted, as the window
+never opened there before.
+
+**Contract.** Breaking, taken before 1.0.0: routes that accepted a request with
+the window open now refuse one without its token. Recorded in
+`contracts/README.md` with the other pre-release exceptions.
+
 ## Open questions
 
 - **Are `app` / `x86_linux` used by anyone?** (asked — drives D-03's
   archive-or-keep follow-up)
-- **The control lock is off after every boot** — acceptable security posture, or a
-  cross-component contract change?
 - **CORS:** firmware allowlist vs MicroPython reflect-any — the contract
   must pick one.
 - **Reinstate `GET /status`** as a v2-shaped snapshot for debugging?

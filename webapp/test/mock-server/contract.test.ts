@@ -5,9 +5,19 @@
  * it holds on both without a fake clock or a seed only the mock can take;
  * the rest live in `mock-server.test.ts`.
  */
+import { readFileSync } from 'node:fs';
+
+import Ajv2020 from 'ajv/dist/2020';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AudioFile, DiagnosticsInfo, LibraryChangedPayload, StateUpdatePayload } from '../../src/api/types';
+import type {
+  AudioFile,
+  DiagnosticsInfo,
+  LibraryChangedPayload,
+  Program,
+  RestoreReport,
+  StateUpdatePayload,
+} from '../../src/api/types';
 import shipped40 from '../../../resources/programs/files/40.json';
 import { PROGRAM_FALT_TRANING } from '../fixtures';
 import {
@@ -21,6 +31,11 @@ import {
   setUpTarget,
 } from './contract-target';
 import { HARDWARE_DEFAULTS, type MockSeed } from './server';
+import { readStoredZip, writeStoredZip } from './zip';
+
+const validateBackupJson = new Ajv2020({ allErrors: true, strict: true }).compile(
+  JSON.parse(readFileSync(new URL('../../../contracts/backup.schema.json', import.meta.url), 'utf8')) as object,
+);
 
 if (onDevice) vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
@@ -42,11 +57,23 @@ const SEED: MockSeed = {
 };
 
 /**
- * The mock models the board build. The QEMU profile compiles out the RGB LED
- * and audio, and `hardware_store.cpp` leaves their pins at 0 when it does.
+ * The mock models the board build. The QEMU profile compiles out the RGB LED,
+ * audio and the W5500, and `hardware_store.cpp` leaves their pins at the
+ * struct's defaults when it does.
  */
 const COMPILED_DEFAULTS = onDevice
-  ? { ...HARDWARE_DEFAULTS, ledGpio: 0, i2sBckGpio: 0, i2sWsGpio: 0, i2sDoutGpio: 0 }
+  ? {
+      ...HARDWARE_DEFAULTS,
+      ledGpio: 0,
+      i2sBckGpio: 0,
+      i2sWsGpio: 0,
+      i2sDoutGpio: 0,
+      ethSclkGpio: 0,
+      ethMosiGpio: 0,
+      ethMisoGpio: 0,
+      ethCsGpio: 0,
+      ethIntGpio: -1,
+    }
   : HARDWARE_DEFAULTS;
 
 /** Program 40 is the fixture on the mock and the shipped file on the device. */
@@ -376,6 +403,16 @@ describe('program storage', () => {
       ['events not a list', { title: 'Typed', series: [{ name: 'Serie 1', events: {} }] }],
       ['series not a list', { title: 'Typed', series: 'x' }],
       ['series entry not an object', { title: 'Typed', series: [5] }],
+      // The shape ceilings in rt_logic/program.h.
+      ['nine audio ids', withEvent({ duration: 1000, audio_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9] })],
+      [
+        '129 events',
+        { title: 'Typed', series: [{ name: 'Serie 1', events: Array.from({ length: 129 }, () => ({ duration: 1 })) }] },
+      ],
+      [
+        '65 series',
+        { title: 'Typed', series: Array.from({ length: 65 }, () => ({ name: 's', events: [{ duration: 1 }] })) },
+      ],
     ];
     for (const [name, body] of refused) {
       expect((await upload(body)).status, name).toBe(400);
@@ -792,6 +829,51 @@ describe('hardware configuration', () => {
 });
 
 /**
+ * The configuration window belongs to the client that asked (D-52, #656). QEMU
+ * has a button whose pin reads stuck, so a request waits there and is never
+ * granted - the mock is seeded with a button to match. One request only: the
+ * device keeps it for two minutes, and four waiting would refuse a fifth.
+ */
+describe('the configuration window', () => {
+  setUpTarget({ ...SEED, button: true });
+
+  const asking = (token: string): RequestInit => ({ headers: { 'X-Config-Window': token } });
+
+  it('hands a request a token that waits for the presses, and opens nothing by itself', async () => {
+    const asked = await api('/config-window/request', { method: 'POST' });
+    expect(asked.status).toBe(200);
+    const request = (await asked.json()) as { token: string; state: string; remainingSeconds: number };
+    expect(request.token).toMatch(/^[0-9a-f]{32}$/);
+    expect(request.state).toBe('pending');
+    expect(request.remainingSeconds).toBeGreaterThan(0);
+    expect(request.remainingSeconds).toBeLessThanOrEqual(120);
+
+    // Asking again with it is the same request.
+    const again = (await (
+      await api('/config-window/request', { method: 'POST', ...asking(request.token) })
+    ).json()) as {
+      token: string;
+    };
+    expect(again.token).toBe(request.token);
+
+    expect(((await (await api('/config-window', asking(request.token))).json()) as { state: string }).state).toBe(
+      'pending',
+    );
+    expect(await (await api('/config-window')).json()).toEqual({ state: 'closed', remainingSeconds: 0 });
+
+    // A pending token is not a window.
+    const refused = await api('/config/hardware', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Config-Window': request.token },
+      body: JSON.stringify({ displayName: 'Range A' }),
+    });
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { type: string }).type).toBe('/problems/hardware_config_window_closed');
+    expect((await api('/diagnostics/bundle', asking(request.token))).status).toBe(403);
+  });
+});
+
+/**
  * Where the targets rest at boot changes only from the serial console (D-31,
  * #144). The firmware checks this ahead of the configuration window, so it
  * holds on a device whose window is shut.
@@ -867,6 +949,28 @@ describe('WiFi on a build with no radio (#263)', () => {
         detail: 'This firmware is built for wired Ethernet and has no WiFi radio',
       });
     }
+  });
+});
+
+/**
+ * The QEMU build reaches its network over emulated Ethernet, so `GET /ethernet`
+ * reports a live link there; the mock is seeded to match (#262).
+ */
+describe('Ethernet (#262)', () => {
+  setUpTarget({
+    ...SEED,
+    ethernet: { present: true, linkUp: true, speedMbps: 100, fullDuplex: true, ipAddress: '10.0.2.15' },
+  });
+
+  it('reports the wired link the device is answering over', async () => {
+    const status = (await (await api('/ethernet')).json()) as Record<string, unknown>;
+    expect(Object.keys(status).sort()).toEqual(
+      ['enabled', 'fullDuplex', 'ipAddress', 'linkUp', 'macAddress', 'present', 'speedMbps', 'supported'].sort(),
+    );
+    expect(status.supported).toBe(true);
+    expect(status.present).toBe(true);
+    expect(status.linkUp).toBe(true);
+    expect(status.ipAddress).not.toBe('');
   });
 });
 
@@ -1064,5 +1168,128 @@ describe('target banks, program side', () => {
   it('uploads and loads that same program without complaint', async () => {
     const { id } = (await (await upload(BANKED)).json()) as { id: number };
     expect((await api(`/programs/${String(id)}/load`, { method: 'POST' })).status).toBe(200);
+  });
+});
+
+/**
+ * Backup and restore (#520). `hardware=false` throughout: the device's
+ * configuration is not this suite's to change. Programs only, because the QEMU
+ * build has no audio and refuses every clip; the clips' round trip is in
+ * `mock-server.test.ts` and `firmware/host_test/test_backup`.
+ */
+describe('backup and restore', () => {
+  setUpTarget(SEED);
+
+  const backup = async (): Promise<Buffer> => {
+    const res = await api('/backup');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/zip');
+    expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="revolve-now-backup-.+\.zip"$/);
+    return Buffer.from(await res.arrayBuffer());
+  };
+
+  const restore = async (zip: Buffer, query = 'hardware=false'): Promise<Response> => {
+    const body = new FormData();
+    body.append('file', new Blob([new Uint8Array(zip)]), 'backup.zip');
+    return api(`/restore?${query}`, { method: 'POST', body });
+  };
+
+  const uploadProgram = async (title: string, audioIds: number[]): Promise<number> => {
+    const res = await api('/programs', {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        description: '',
+        series: [{ name: 'S', events: [{ duration: 1000, command: 'show', audio_ids: audioIds }] }],
+      }),
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: number }).id;
+  };
+
+  it('starts with a backup.json that says it carries no WiFi credentials, and holds no shipped program', async () => {
+    const { entries, error } = readStoredZip(await backup());
+    expect(error).toBeNull();
+    expect(entries[0].name).toBe('backup.json');
+    const document: unknown = JSON.parse(entries[0].data.toString('utf8'));
+    expect(validateBackupJson(document), JSON.stringify(validateBackupJson.errors)).toBe(true);
+    expect(document).toMatchObject({
+      format: 'revolve-now-backup',
+      formatVersion: 1,
+      includesWifiCredentials: false,
+    });
+    expect(entries.map((entry) => entry.name)).not.toContain('programs/40.json');
+    expect(entries.every((entry) => entry.crcOk)).toBe(true);
+  });
+
+  it('puts a deleted upload back, keeping its shipped clips', async () => {
+    const program = await uploadProgram('Backup round trip', [3]);
+    const zip = await backup();
+    expect((await api(`/programs/${String(program)}/delete`, { method: 'DELETE' })).status).toBe(200);
+
+    const res = await restore(zip);
+    expect(res.status).toBe(200);
+    const report = (await res.json()) as RestoreReport;
+    expect(report.hardware.result).toBe('notRequested');
+    expect(report.stoppedEarly).toBeUndefined();
+
+    const restored = report.programs.find((item) => item.sourceId === program);
+    expect(restored).toMatchObject({ title: 'Backup round trip', result: 'added' });
+    const stored = (await (await api(`/programs/${String(restored?.id)}`)).json()) as Program;
+    expect(stored.series[0].events[0].audio_ids).toEqual([3]);
+  });
+
+  it('skips what is already here, so restoring twice changes nothing', async () => {
+    await uploadProgram('Backup twice', []);
+    const before = ((await (await api('/programs')).json()) as unknown[]).length;
+    const report = (await (await restore(await backup())).json()) as RestoreReport;
+    expect(report.programs.length).toBeGreaterThan(0);
+    expect(report.programs.every((item) => item.result === 'skipped')).toBe(true);
+    expect(((await (await api('/programs')).json()) as unknown[]).length).toBe(before);
+  });
+
+  it('refuses something that is not a ZIP, whole', async () => {
+    await expectProblem(await restore(Buffer.from('not a backup')), {
+      type: '/problems/backup_invalid',
+      title: 'Not a usable backup',
+      status: 400,
+      detail: 'Not a backup: the file is not a ZIP archive.',
+    });
+  });
+
+  it('refuses a ZIP that does not start with backup.json, before applying anything', async () => {
+    const before = ((await (await api('/programs')).json()) as unknown[]).length;
+    const zip = writeStoredZip([
+      { name: 'programs/1000.json', data: Buffer.from('{"title":"Sneaked in","series":[]}') },
+    ]);
+    await expectProblem(await restore(zip), {
+      type: '/problems/backup_invalid',
+      title: 'Not a usable backup',
+      status: 400,
+      detail: 'Not a backup: it does not start with backup.json.',
+    });
+    expect(((await (await api('/programs')).json()) as unknown[]).length).toBe(before);
+  });
+
+  it('refuses a backup in a format newer than it reads', async () => {
+    const zip = writeStoredZip([
+      { name: 'backup.json', data: Buffer.from('{"format":"revolve-now-backup","formatVersion":2}') },
+    ]);
+    const res = await restore(zip);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { detail: string }).detail).toBe(
+      'This backup is in format 2, which this firmware cannot read. Update the firmware and try again.',
+    );
+  });
+
+  it('needs the control lock, like every other write', async () => {
+    const zip = await backup();
+    await enableLock();
+    expect((await restore(zip)).status).toBe(401);
+  });
+
+  it('serves the backup without a token while the lock is on', async () => {
+    await enableLock();
+    expect((await api('/backup')).status).toBe(200);
   });
 });

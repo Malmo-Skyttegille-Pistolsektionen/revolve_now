@@ -56,7 +56,7 @@ styrs på samma sätt bör fungera.
 | Krav | Varför |
 |---|---|
 | Manövreras av en **kontaktslutning** — två anslutningar som kortsluts mot varandra | Det är hela gränssnittet. En anläggning som väntar sig ett seriellt protokoll, en egen buss eller en nätspänningssignal behöver hårdvara emellan |
-| Vara **nivåstyrd**, inte pulsstyrd | Firmwaren håller linjen i ett läge under hela händelsen. En anläggning som växlar vid varje puls skulle röra sig på båda flankerna |
+| Vara **nivåstyrd**, eller ett **låsrelä** med skilda ingångar för visa och dölj — inte en växlare | En nivåstyrd tavelgrupp håller sin linje i ett läge under hela händelsen; en pulsstyrd pulsar en linje för att visa och en annan för att dölja (se [Låsreläer](#latching-relays)). En anläggning som växlar vid varje puls skulle hamna ur takt första gången en puls missas |
 | Ha **två lägen** — framvänd och bortvänd | Programmens ordförråd är visa och dölj. Det finns ingen mellanvinkel att kommendera |
 | Ta **en styrlinje per grupp av tavlor som ska röra sig tillsammans** | Varje linje är en *tavelgrupp*. En tavelgrupp är en kontaktslutning och rör sig som en; en enhet styr upp till åtta |
 | Vara säker **framvänd** utan ström | Tavlorna vilar framvända och stannar så vid uppstart, med avsikt: någon kan befinna sig framför skjutlinjen när ett kort strömsätts, och en tavla som vänds av sig själv kan skada den personen |
@@ -88,6 +88,20 @@ Var tavlorna vilar vid uppstart är **en inställning för alla tavelgrupper**,
 som bara ändras på seriekonsolen: den skyddar den som står framför
 skjutlinjen, och det är ingen fråga per tavelgrupp.
 
+### Låsreläer { #latching-relays }
+
+En tavelgrupp kan i stället styra ett **låsrelä**, som håller sitt läge utan
+ström och byter läge på en kort puls. En sådan grupp tar **två GPIO-stift**: en
+puls på det första visar den, en puls på det andra döljer den, och båda vilar
+släppta däremellan. Ställ in den i [Expertläge](expert-mode.md#hardware) med
+styrningen satt till puls, båda stiften och pulslängden — 100 ms om inte
+reläet kräver något annat. "Aktiv låg nivå" säger då om pulsen är låg.
+
+Ett låsrelä kan inte läsas av, så enheten skickar pulsen för uppstartsläget
+varje gång den startar, och hårdvarusidan visar vad den senast skickade i
+stället för en stiftnivå. Tavelgrupper på samma enhet kan blanda de två
+sorterna.
+
 Vilken nivå som visar tavlorna, och resten av stifttilldelningen, är numera en
 konfigurationsinställning snarare än en bygginställning — men den bestäms
 fortfarande när en enhet sätts upp, inte inför varje skjutdag. Fullständiga
@@ -99,5 +113,34 @@ i repot.
 **Valfri kringutrustning**, som var för sig kan stängas av vid byggtillfället:
 ljud-DAC:en som spelar upp eldkommandona, och [statuslampan](status-led.md).
 En tavla som bara vänds, utan ljud, är en konfiguration som stöds.
+
+## Ethernet (valfritt) { #ethernet }
+
+Ett kort kan förses med en **W5500 Ethernet-modul** — ett litet, billigt kort
+med ett nätverksuttag — och sedan anslutas till skjutbanans router eller switch
+med kabel, utöver eller i stället för WiFi. Där WiFi är opålitligt är det den
+säkra vägen in.
+
+Enheten letar efter modulen varje gång den startar. Hittar den en tar den en
+adress från routern över kabeln och svarar där, bredvid WiFi; hittar den ingen
+fortsätter den över WiFi som tidigare. Inget behöver slås på, och
+[att ansluta](connecting.md#a-network-cable) kräver ingen installation.
+
+Koppla den till de här stiften — samma på ESP32-S3-DevKitC-1 och på klubbens
+eget Revolve Now-kort, vars ej monterade W5500 använder dem:
+
+| Modulens stift | GPIO |
+|---|---|
+| SCLK | 41 |
+| MOSI (ibland MI) | 39 |
+| MISO (ibland MO) | 40 |
+| SCS / CS | 42 |
+| INT | 38 |
+| RST | behövs inte |
+| 3.3V (eller 5V, om modulen har en regulator) | 3.3V (eller 5V) |
+| GND | GND |
+
+Läs stiftnamnen från själva modulen — ordningen skiljer sig mellan tillverkare.
+Andra stift kan ställas in i [Expertläge](expert-mode.md#hardware).
 
 <!-- TODO: ett fotografi av DB9-kontakten och transistorn så som de faktiskt är kopplade -->

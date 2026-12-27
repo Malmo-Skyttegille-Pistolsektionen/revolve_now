@@ -16,11 +16,34 @@
   font-weight: 600;
 }
 
+.subTitle {
+  margin: 0.5rem 0 0;
+  font-size: 1rem;
+  color: var(--rt-text-strong);
+  font-weight: 600;
+}
+
 .explain {
   margin: 0;
   color: var(--rt-text-strong);
   font-size: 0.9rem;
   line-height: 1.5;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--rt-control-height);
+  color: var(--rt-text-strong);
+  font-size: 0.95rem;
+}
+
+.hint {
+  margin: -0.5rem 0 0;
+  color: var(--rt-text-muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
 }
 
 .fileInput {
@@ -56,7 +79,8 @@
   font-style: italic;
 }
 
-.notice {
+.notice,
+.report {
   margin: 0;
   padding: 0.6rem 0.75rem;
   border-radius: 6px;
@@ -64,4 +88,25 @@
   border: 1px solid var(--rt-accent-border);
   color: var(--rt-accent-ink);
   font-size: 0.9rem;
+}
+
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  align-self: stretch;
+}
+
+.report p {
+  margin: 0;
+}
+
+.counts,
+.problems {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.warning {
+  font-weight: 500;
 }

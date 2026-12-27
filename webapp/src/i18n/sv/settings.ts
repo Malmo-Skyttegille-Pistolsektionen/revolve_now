@@ -2,6 +2,41 @@ import type { Messages } from '../messages';
 
 export const settings: Messages['settings'] = {
   title: 'Inställningar',
+  overview: {
+    statusLabel: 'Enhetens status',
+    groups: {
+      device: 'Enheten',
+      browser: 'Den här webbläsaren',
+    },
+    firmware: 'Firmware',
+    connection: 'Anslutning',
+    startup: 'Uppstart',
+    controlLock: 'Kontrollås',
+    appearance: 'Utseende och språk',
+    checking: 'Kontrollerar…',
+    upToDate: 'Senaste versionen',
+    updateAvailable: (version: string) => `${version} finns`,
+    notChecked: 'Inte kontrollerat',
+    viaWifi: (ssid: string) => `WiFi ${ssid}`,
+    viaEthernet: 'Ethernet',
+    accessPoint: 'Egen åtkomstpunkt',
+    signal: ['Ingen signal', 'Svag', 'Hyfsad', 'Bra', 'Stark'],
+    noProblems: 'Inga problem',
+    problems: (count: number) => (count === 1 ? '1 problem' : `${String(count)} problem`),
+    lockOff: 'Av',
+    lockOn: 'På',
+    storageUsed: (used: string, total: string) => `${used} av ${total} använt`,
+    backupSummary: 'Uppladdningar och hårdvaruinställningar, i en fil',
+    lockOffSummary: 'Alla i nätverket kan styra enheten',
+    expertSummary: 'Stift, wifi och felrapporten, för någon vid enheten',
+    expertOpen: 'Öppet i den här webbläsaren',
+    lockOnSummary: 'Att starta och ändra kräver lösenordet',
+    startupNone: 'Alla sparade program lästes in',
+    startupSome: 'Ett sparat program gick inte att läsa',
+    theme: { system: 'Systemets tema', light: 'Ljust', dark: 'Mörkt' },
+    language: { system: 'systemets språk', en: 'English', sv: 'Svenska' },
+    whatsNew: (version: string) => `Nyheter i ${version}`,
+  },
   theme: {
     title: 'Tema',
     options: {
@@ -36,8 +71,12 @@ export const settings: Messages['settings'] = {
     logOut: 'Logga ut',
     unlocking: 'Låser upp…',
     turnOff: 'Slå av låset',
+    offInfo:
+      'För att slå på låset måste någon vara vid enheten: be om det nedan och tryck sedan på dess BOOT-knapp tre gånger. Låset förblir sedan på även efter omstarter, tills det slås av.',
     lockedInfo:
       'Den som slog på låset valde lösenordet. När du loggar in kan du styra enheten; slår du av låset blir den helt öppen för alla igen.',
+    forgotten:
+      'Glömt lösenordet? Be om det nedan och tryck sedan på BOOT-knappen på enheten tre gånger, så erbjuder sidan att slå av låset.',
     enableFailed: 'Det gick inte att slå på kontrollåset.',
     loginFailed: 'Det gick inte att logga in.',
     disableFailed: 'Det gick inte att slå av kontrollåset.',
@@ -60,8 +99,13 @@ export const settings: Messages['settings'] = {
     sizeOnly: 'endast storlek — enheten kan inte rapportera hur mycket som används här',
     nearlyFull: (left) => `Nästan fullt — ${left} kvar. Ta bort något innan du laddar upp.`,
   },
+  network: {
+    title: 'Nätverk',
+  },
   wifi: {
     title: 'WiFi',
+    switchedOff:
+      'Avstängt i Expertläge. Enheten använder WiFi ändå när kabeln inte ger någon adress, så den går alltid att nå.',
     noRadio: 'Den här firmwaren är byggd för trådbunden anslutning och har ingen WiFi-radio.',
     network: 'Nätverk',
     notConnected: 'Inte ansluten',
@@ -75,17 +119,113 @@ export const settings: Messages['settings'] = {
     expertMode: 'Expertläge',
     moveAfter: ' — ett beslut som tas en gång per plats, bakom knapptrycket på kortet.',
   },
-  firmware: {
-    title: 'Firmware',
-    explainBefore: 'Att ladda upp firmware ',
+  ethernet: {
+    title: 'Ethernet',
+    link: 'Länk',
+    linkSpeed: (mbps, fullDuplex) => `${String(mbps)} Mbit/s, ${fullDuplex ? 'full' : 'halv'} duplex`,
+    noLink: 'Ingen kabel, eller inget i andra änden',
+    switchedOff: 'Avstängt i Expertläge.',
+    notFound: 'Ingen Ethernet-modul hittades när enheten startade.',
+    address: 'Adress',
+    noneYet: 'ingen ännu',
+    mac: 'MAC',
+  },
+  update: {
+    title: 'Uppdatering',
+    explainBefore: 'Att installera en uppdatering ',
     restartsDevice: 'startar om enheten',
     explainAfter:
       '. Den skrivs till den plats som inte körs, så en dålig avbild rullas tillbaka av sig själv i stället för att kräva en kabel. Webbappen och de medföljande programmen och ljuden uppdateras med den; allt som laddats upp till enheten behålls.',
+    fromGithub: 'Från GitHub',
+    checking: 'Söker efter uppdateringar på GitHub…',
+    checkAgain: 'Sök igen',
+    lastChecked: (when) => `Senast kontrollerad ${when}`,
+    unreachable:
+      'Den här telefonen eller datorn når inte GitHub, så det går inte att söka efter uppdateringar härifrån. Du kan fortfarande ladda upp en OTA-fil nedan.',
+    rateLimited: 'GitHub tar inte emot fler sökningar från det här nätverket just nu. Försök igen om en timme.',
+    failed: 'GitHub svarade något oväntat. Försök igen senare.',
+    noReleases: 'Inga versioner har publicerats ännu.',
+    available: (latest, running) => `Version ${latest} finns. Enheten kör ${running}.`,
+    upToDate: (running) => `Enheten kör den senaste versionen, ${running}.`,
+    version: 'Version',
+    latest: 'senaste',
+    installed: 'installerad',
+    prerelease: 'förhandsversion',
+    showPrereleases: 'Visa förhandsversioner',
+    releasePage: 'Versionssida',
+    noNotes: 'Ingen versionsinformation publicerades.',
+    notInstallable:
+      'Den här versionen har ingen OTA-fil med publicerad kontrollsumma, så den kan inte installeras härifrån.',
+    stepDownload: (file, size) => `1. Ladda ner ${file} (${size})`,
+    stepInstall: '2. Installera den nedladdade filen…',
+    stepReinstall: '2. Installera om från den nedladdade filen…',
+    stepsHint: 'Nedladdningen kräver internet på den här telefonen eller datorn. Installationen kräver bara enheten.',
+    verifying: 'Kontrollerar filen…',
+    mismatch: (file) =>
+      `Den filen är inte ${file} som den publicerats på GitHub — kontrollsumman skiljer sig. Välj filen du laddade ner i steg 1.`,
+    verified: 'Filen stämmer med kontrollsumman som GitHub publicerat för versionen.',
+    downgradeTitle: (target) => `Nedgradera till ${target}?`,
+    downgradeBody: (target, running) =>
+      `${target} är äldre än det enheten kör (${running}). Nyare versioner kan ändra hur inställningar (NVS) och uppladdade program lagras, och en äldre version kanske inte kan läsa dem: inställningar kan ignoreras eller nollställas, program kan misslyckas att laddas, och i värsta fall startar enheten inte ordentligt och behöver kabel och en fabriksflashning för att återställas.`,
+    downgradeNoUpdateCheck: (target) =>
+      `${target} saknar dessutom uppdateringssökning. För att komma tillbaka till en nyare version måste du ladda upp en OTA-fil.`,
+    downgradeConfirm: 'Nedgradera',
+    fromFile: 'Från en fil',
+    fileHintBefore: 'Välj ',
+    fileHintAfter: ' från en versionssida. Det kräver inget internet, varken på enheten eller här.',
     uploading: 'Laddar upp…',
-    upload: 'Ladda upp firmware…',
-    logInToUpdate: 'Logga in för att uppdatera firmware.',
-    accepted: 'Firmware mottagen. Enheten startar om — den går inte att nå på några sekunder.',
-    refused: 'Enheten avvisade uppladdningen.',
+    upload: 'Ladda upp OTA-fil…',
+    logInToUpdate: 'Logga in för att uppdatera enheten.',
+    accepted: 'Uppdateringen är installerad. Enheten startar om — den går inte att nå på några sekunder.',
+    refused: 'Enheten avvisade uppdateringen.',
+  },
+  backup: {
+    title: 'Säkerhetskopia',
+    explain:
+      'En fil med allt som laddats upp till enheten — program och ljud — och dess hårdvaruinställningar. Medföljande program och ljud ingår inte; de kommer med firmware. Ta en innan du uppdaterar firmware, och spara den någon annanstans än på enheten.',
+    noWifiBefore: '',
+    wifiPassword: 'WiFi-lösenordet',
+    noWifiAfter: ' finns aldrig i en säkerhetskopia, så den kan lämnas vidare.',
+    preparing: 'Förbereder…',
+    download: 'Ladda ner säkerhetskopia',
+    downloaded: 'Nedladdad.',
+    downloadRefused: 'Enheten avvisade nedladdningen.',
+    restoreTitle: 'Återställ',
+    restoreExplain:
+      'Lägger till det som finns i säkerhetskopian på enheten. Inget här tas bort, och sådant som redan finns hoppas över, så en andra återställning ändrar ingenting.',
+    restoreHardware: 'Hårdvaruinställningar',
+    hardwareNeedsWindow:
+      'Hårdvaruinställningar återställs bara medan expertläget är öppet i den här webbläsaren — be om det under Expertläge och tryck sedan på BOOT på enheten tre gånger. Resten återställs ändå.',
+    restoreName: 'Enhetens namn',
+    nameHint:
+      'Värdnamnet och visningsnamnet från säkerhetskopian. Låt bli när du sätter upp ett andra kort, annars svarar två kort på samma namn.',
+    restoring: 'Återställer…',
+    restore: 'Återställ från fil…',
+    logInToRestore: 'Logga in för att återställa en säkerhetskopia.',
+    restoreRefused: 'Enheten avvisade säkerhetskopian.',
+    from: (hostname, version) => `Återställd från ${hostname}, firmware ${version}.`,
+    programs: 'Program',
+    audios: 'Ljud',
+    counts: (added, skipped, refused) =>
+      [
+        `${String(added)} tillagda`,
+        skipped > 0 ? `${String(skipped)} fanns redan` : null,
+        refused > 0 ? `${String(refused)} avvisade` : null,
+      ]
+        .filter((part) => part !== null)
+        .join(', '),
+    hardware: {
+      saved: 'Hårdvaruinställningarna är sparade — starta om enheten för att verkställa dem.',
+      unchanged: 'Hårdvaruinställningarna stämde redan med säkerhetskopian.',
+      notRequested: 'Hårdvaruinställningarna lämnades som de var.',
+      notIncluded: 'Säkerhetskopian innehåller inga hårdvaruinställningar.',
+      skipped: 'Hårdvaruinställningarna återställdes inte:',
+      refused: 'Enheten avvisade hårdvaruinställningarna:',
+    },
+    untitled: (id) => `#${String(id)}`,
+    droppedAudio: (title, count) =>
+      `${title} spelade ${String(count)} ljud som inte kunde återställas; ${count === 1 ? 'det har' : 'de har'} tagits bort från programmet.`,
+    stoppedEarly: 'Återställningen avbröts halvvägs:',
   },
   about: {
     title: 'Om',
@@ -104,6 +244,23 @@ export const settings: Messages['settings'] = {
     noRepository: 'inget repo',
     built: 'Byggd',
     copyFailed: 'Webbläsaren lät oss inte kopiera — markera texten nedan',
+  },
+  configWindow: {
+    title: 'Expertläge',
+    explain:
+      'Stift, wifi, enhetens namn och felrapporten ändras bara med någon vid enheten. Be om det här och tryck sedan på BOOT-knappen på enheten tre gånger inom tio sekunder. Expertläget öppnas i fem minuter, i den här webbläsaren och ingen annan.',
+    ask: 'Be om expertläge',
+    asking: 'Frågar…',
+    pending:
+      'Tryck nu på BOOT-knappen på enheten tre gånger inom tio sekunder. Den sitter bredvid USB-uttagen och är märkt BOOT eller FLASH.',
+    waiting: (time: string) => `Väntar på trycken: ${time} kvar.`,
+    conflict:
+      'Fler än en webbläsare bad samtidigt, så trycken öppnade expertläget för ingen. Se till att ingen annan ber om det och be sedan igen.',
+    elsewhere:
+      'Expertläget är öppet i en annan webbläsare. Be om det här och tryck på BOOT tre gånger för att öppna det i den här i stället.',
+    open: (time: string) => `Expertläget är öppet i den här webbläsaren i ${time}.`,
+    goTo: 'Gå till expertläget',
+    failed: 'Enheten tog inte emot begäran.',
   },
   restartPending: {
     before: 'Konfigurationen är sparad men inte verkställd; starta om från ',

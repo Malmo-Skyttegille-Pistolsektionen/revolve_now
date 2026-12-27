@@ -68,6 +68,16 @@ constexpr size_t kSseOutboxCapacity = 16;
 // Ceiling on an uploaded program document or audio file.
 constexpr size_t kMaxUploadBytes = 1024 * 1024;
 
+// PBKDF2 rounds for the control lock's stored verifier (D-51). A login runs
+// the derivation on the only httpd task, which bounds how high this can go;
+// the log line at enable says how long it took on the board.
+constexpr unsigned kControlLockKdfIterations = 4096;
+
+// The header a client presents its configuration window token in (D-52). A
+// macro as well, so the CORS allow-list literal is built from it.
+#define RT_CONFIG_WINDOW_HEADER "X-Config-Window"
+constexpr const char *kConfigWindowHeader = RT_CONFIG_WINDOW_HEADER;
+
 // Firmware is the one upload that legitimately exceeds the ceiling above: the
 // app image is 3.3 MB (it carries the web app and the shipped audio since
 // #227) and the slot it goes into is 4.5 MB. Sized to the slot, so the limit
@@ -75,6 +85,11 @@ constexpr size_t kMaxUploadBytes = 1024 * 1024;
 // of flash anyway - and it has to move with partitions.csv, because an image
 // larger than this is refused before the flash ever gets a chance to say no.
 constexpr size_t kMaxFirmwareUploadBytes = 4608 * 1024;
+// A restore carries everything on `userdata`, so it is bounded by that
+// partition (6.75 MB in partitions.csv) plus room for the multipart envelope
+// and the archive's own headers. The largest upload there is, which makes it
+// the server-wide ceiling; firmware bounds itself against the slot instead.
+constexpr size_t kMaxRestoreUploadBytes = 0x6C0000 + 64 * 1024;
 // How many boot-time backend_issues GET /api/v2/diagnostics/info keeps. They
 // are raised before the SSE hub has a server and would otherwise be dropped;
 // beyond this many the oldest is discarded. Sized for "a handful of stored

@@ -25,7 +25,9 @@ Boot to serving takes about two seconds of guest time.
 QEMU emulates no WiFi radio, so the network comes up over the OpenCores
 Ethernet MAC the emulator maps onto the EMAC register window. That is the whole
 of `CONFIG_RT_NET_OPENETH`: `main/net/eth_mgr.cpp` is compiled instead of
-`main/net/wifi_mgr.cpp`, both implementing `main/net/net_mgr.h`. With the WiFi
+`main/net/wifi_mgr.cpp`, both implementing `main/net/net_mgr.h`. The wired
+side goes through `main/net/ethernet.cpp`, the same code a W5500 uses on the
+board, so `GET /api/v2/ethernet` reports the emulated link. With the WiFi
 translation unit out of the build, the setup portal and the NVS credential
 store are not linked in at all — there is nothing to provision, because SLIRP
 hands the guest 10.0.2.15 over DHCP.
@@ -70,6 +72,13 @@ budget — exactly as the board has it.
   `git describe`, which that endpoint's strict parse rejects. Not a QEMU
   artefact — the board does the same until versioning lands.
   `diagnostics/info` reports the describe string verbatim.
+- **The control lock turns on without the BOOT button.** GPIO0 reads pressed
+  from boot, so the configuration window never opens, and on the board
+  turning the lock on needs it (D-51). The profile sets
+  `CONFIG_RT_CONTROL_LOCK_NEEDS_WINDOW=n` so the E2E suite can still turn it
+  on. Turning it off without a session needs the window everywhere, so that
+  path cannot be exercised here. For the same reason a
+  `POST /config-window/request` waits there and is never granted (D-52).
 
 Noise that is expected on every boot and safe to ignore:
 

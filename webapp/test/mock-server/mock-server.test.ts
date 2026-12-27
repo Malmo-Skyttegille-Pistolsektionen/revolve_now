@@ -6,11 +6,19 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { AudioFile, DiagnosticsInfo, LibraryChangedPayload, StateUpdatePayload } from '../../src/api/types';
+import type {
+  AudioFile,
+  DiagnosticsInfo,
+  HardwareConfigState,
+  LibraryChangedPayload,
+  RestoreReport,
+  StateUpdatePayload,
+} from '../../src/api/types';
 import { PROGRAM_FALT_TRANING } from '../fixtures';
 import { createFakeClock, type FakeClock } from './clock';
 import { HARDWARE_DEFAULTS, createMockServer, fakeFirmwareImage, loadSeedFromDisk, type MockServer } from './server';
 import { flushIO, openSSE, type SSEReader } from './sse-reader';
+import { writeStoredZip, type ZipEntry } from './zip';
 
 /** The app's tsconfig targets ES2020, so no `Array.prototype.at`. */
 function last<T>(items: T[]): T {
@@ -71,6 +79,140 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await server.close();
+});
+
+/** Replaces the default device with one that has a BOOT button (D-52). */
+async function withButton(): Promise<void> {
+  await server.close();
+  server = createMockServer({ clock, seed: { programs: { 40: PROGRAM_FALT_TRANING }, audios: [], button: true } });
+  base = `http://127.0.0.1:${await server.listen()}/api/v2`;
+}
+
+/** Asks for the window; the token it was given. */
+async function requestWindow(token = ''): Promise<string> {
+  const res = await api('/config-window/request', {
+    method: 'POST',
+    headers: token === '' ? {} : { 'X-Config-Window': token },
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { token: string }).token;
+}
+
+async function windowState(token: string): Promise<{ state: string; remainingSeconds: number }> {
+  return (await (await api('/config-window', { headers: { 'X-Config-Window': token } })).json()) as {
+    state: string;
+    remainingSeconds: number;
+  };
+}
+
+/**
+ * The configuration window belongs to the client that asked for it (D-52,
+ * #656): `rt::ConfigWindow`, whose host test drives the same cases.
+ */
+describe('the configuration window', () => {
+  beforeEach(withButton);
+
+  const PUT_HARDWARE = { method: 'PUT', body: JSON.stringify({ displayName: 'Range A' }) } as const;
+
+  it('opens for the client that asked, and for nobody else', async () => {
+    const mine = await requestWindow();
+    expect(await windowState(mine)).toEqual({ state: 'pending', remainingSeconds: 120 });
+    expect(server.pressBoot()).toBe('granted');
+
+    expect(await windowState(mine)).toEqual({ state: 'open', remainingSeconds: 300 });
+    expect((await windowState('')).state).toBe('elsewhere');
+
+    expect((await api('/config/hardware', { ...PUT_HARDWARE, headers: { 'X-Config-Window': mine } })).status).toBe(200);
+    // The finding: a client that was not at the board, with no token or a guess.
+    expect((await api('/config/hardware', PUT_HARDWARE)).status).toBe(403);
+    expect(
+      (await api('/config/hardware', { ...PUT_HARDWARE, headers: { 'X-Config-Window': 'f'.repeat(32) } })).status,
+    ).toBe(403);
+    expect((await api('/diagnostics/bundle')).status).toBe(403);
+    expect((await api('/diagnostics/bundle', { headers: { 'X-Config-Window': mine } })).status).toBe(200);
+  });
+
+  it('reports writeWindow for the client asking', async () => {
+    const mine = await requestWindow();
+    server.pressBoot();
+    const read = async (headers: Record<string, string>): Promise<HardwareConfigState['writeWindow']> =>
+      ((await (await api('/config/hardware', { headers })).json()) as HardwareConfigState).writeWindow;
+    expect(await read({ 'X-Config-Window': mine })).toEqual({ open: true, remainingSeconds: 300 });
+    expect(await read({})).toEqual({ open: false, remainingSeconds: 0 });
+  });
+
+  it('opens nothing for presses nobody asked for', async () => {
+    expect(server.pressBoot()).toBe('nothingPending');
+    expect((await windowState('')).state).toBe('closed');
+  });
+
+  // The race #642 closed for the setup portal.
+  it('opens for nobody when two clients asked, and says so to both', async () => {
+    const operator = await requestWindow();
+    const other = await requestWindow();
+    expect(server.pressBoot()).toBe('conflict');
+    expect((await windowState(operator)).state).toBe('conflict');
+    expect((await windowState(other)).state).toBe('conflict');
+    expect((await api('/config/hardware', { ...PUT_HARDWARE, headers: { 'X-Config-Window': other } })).status).toBe(
+      403,
+    );
+  });
+
+  it('treats asking again with the token as the same request', async () => {
+    const mine = await requestWindow();
+    expect(await requestWindow(mine)).toBe(mine);
+    expect(server.pressBoot()).toBe('granted');
+  });
+
+  it('refuses a fifth waiting request rather than pushing one out', async () => {
+    for (let i = 0; i < 4; i++) await requestWindow();
+    await expectProblem(await api('/config-window/request', { method: 'POST' }), {
+      type: '/problems/config_window_busy',
+      title: 'Too many requests for the configuration window',
+      status: 409,
+      detail: 'Too many devices are already asking for the configuration window. Wait two minutes and ask again.',
+    });
+  });
+
+  it('lets a request lapse after two minutes, and the window after five', async () => {
+    const stale = await requestWindow();
+    clock.advance(120_000);
+    expect((await windowState(stale)).state).toBe('closed');
+    expect(server.pressBoot()).toBe('nothingPending');
+
+    const mine = await requestWindow();
+    server.pressBoot();
+    clock.advance(300_000);
+    expect((await windowState(mine)).state).toBe('closed');
+  });
+
+  // The control lock is the one guard a run does not hold shut (D-51).
+  it('turns the lock on and off with the window, and only with this client’s', async () => {
+    const enable = (headers: Record<string, string>): Promise<Response> =>
+      api('/control-lock/enable', { method: 'POST', body: JSON.stringify({ password: 'pw' }), headers });
+    expect((await enable({})).status).toBe(403);
+
+    const mine = await requestWindow();
+    server.pressBoot();
+    expect((await enable({ 'X-Config-Window': mine })).status).toBe(200);
+    expect((await api('/control-lock/disable', { method: 'POST' })).status).toBe(401);
+    expect((await api('/control-lock/disable', { method: 'POST', headers: { 'X-Config-Window': mine } })).status).toBe(
+      200,
+    );
+  });
+
+  it('publishes a conflict, so the waiting clients look again', async () => {
+    const sse = await openSSE(server.port);
+    try {
+      await requestWindow();
+      await requestWindow();
+      server.pressBoot();
+      await flushIO();
+      expect(sse.payloads('configWindow')).toEqual([{ open: false, remainingSeconds: 0 }]);
+    } finally {
+      sse.close();
+    }
+  });
 });
 
 describe('libraryChanged (D-24)', () => {
@@ -369,19 +511,19 @@ describe('hardware configuration', () => {
     expect(state).toMatchObject({ saved: { banks: [{ gpio: 9 }], displayName: 'Bana 1' } });
   });
 
-  // 26-32 are the module's own flash and PSRAM, 35-37 the octal PSRAM's extra
+  // 26-32 are the module's own flash and PSRAM, 33-37 the octal PSRAM's extra
   // data lines on this board, 43/44 the serial console. Driving one does not
   // fail to move a target, it stops the device booting or takes away the way
   // back in (D-41).
   it('refuses a GPIO that would stop the device booting, without storing anything', async () => {
-    for (const gpio of [26, 30, 32, 22, 25, 35, 36, 37, 43, 44]) {
+    for (const gpio of [26, 30, 32, 22, 25, 33, 34, 35, 36, 37, 43, 44]) {
       const refused = await putBankA(gpio);
       await expectProblem(refused, {
         type: '/problems/hardware_config_invalid',
         title: 'Invalid hardware configuration',
         status: 400,
         detail:
-          "That GPIO is wired to the module's flash or PSRAM (26-32, and 35-37 for this board's octal PSRAM), carries the serial console on UART0 (43, 44), or does not exist on this chip (22-25). Driving it stops the device booting or takes away the way back in.",
+          "That GPIO is wired to the module's flash or PSRAM (26-32, and 33-37 for this board's octal PSRAM), carries the serial console on UART0 (43, 44), or does not exist on this chip (22-25). Driving it stops the device booting or takes away the way back in.",
       });
     }
     expect(await read()).toMatchObject({ saved: HARDWARE_DEFAULTS, overridden: false });
@@ -524,7 +666,7 @@ describe('restarting the device', () => {
 
   // Deliberately not behind the configuration window (D-42).
   it('works while the configuration window is shut', async () => {
-    const shut = createMockServer({ clock, seed: { programs: {}, audios: [], configWindowOpen: false } });
+    const shut = createMockServer({ clock, seed: { programs: {}, audios: [], button: true } });
     const shutBase = `http://127.0.0.1:${await shut.listen()}/api/v2`;
     try {
       expect((await fetch(`${shutBase}/config/hardware`, { method: 'PUT', body: '{}' })).status).toBe(403);
@@ -690,7 +832,7 @@ describe('WiFi (#263)', () => {
   // the radio off its channel, so it is a read that costs the network it is
   // served over.
   it('refuses a scan while the configuration window is shut', async () => {
-    const shut = createMockServer({ clock, seed: { programs: {}, audios: [], configWindowOpen: false } });
+    const shut = createMockServer({ clock, seed: { programs: {}, audios: [], button: true } });
     const shutBase = `http://127.0.0.1:${await shut.listen()}/api/v2`;
     try {
       await expectProblem(await fetch(`${shutBase}/wifi/networks`), {
@@ -698,7 +840,7 @@ describe('WiFi (#263)', () => {
         title: 'The configuration window is closed',
         status: 403,
         detail:
-          'Press the BOOT button on the device (marked BOOT or FLASH) three times within ten seconds to open a five-minute configuration window, then try again.',
+          'Ask for the configuration window first (Expert mode, in the web app), then press the BOOT button on the device (marked BOOT or FLASH) three times within ten seconds, and try again.',
       });
     } finally {
       await shut.close();
@@ -987,13 +1129,15 @@ describe('target banks', () => {
       active: { banks: unknown[] };
       restartRequired: boolean;
     };
-    expect(saved.saved.banks).toEqual(banks);
+    // A bank sent without the latching fields (#636) comes back with their defaults.
+    const stored = banks.map((bank) => ({ ...bank, drive: 'level', hideGpio: -1, pulseMs: 100 }));
+    expect(saved.saved.banks).toEqual(stored);
     expect(saved.active.banks).toHaveLength(1);
     expect(saved.restartRequired).toBe(true);
 
     server.restart();
     const afterRestart = (await (await api('/config/hardware')).json()) as { active: { banks: unknown[] } };
-    expect(afterRestart.active.banks).toEqual(banks);
+    expect(afterRestart.active.banks).toEqual(stored);
   });
 
   // The array replaces what is stored rather than merging into it: a body
@@ -1098,7 +1242,7 @@ describe('target banks', () => {
       title: 'Invalid hardware configuration',
       status: 400,
       detail:
-        'GPIO 0, 3 and 45 are read at reset to decide how the chip boots. Driving one can stop the device starting at all.',
+        'GPIO 0 and 45 are read at reset to decide how the chip boots. Driving one can stop the device starting at all.',
     });
   });
 
@@ -1221,5 +1365,157 @@ describe('target banks, program side', () => {
     } finally {
       await device.close();
     }
+  });
+});
+
+/**
+ * The restore's hardware rules and broken archives (#520) - the cases that
+ * change the configuration or need a damaged file, which the contract suite
+ * does not do to a real device. `firmware/host_test/test_backup` holds the
+ * firmware to the same rules.
+ */
+describe('restoring a backup', () => {
+  const json = (name: string, value: unknown): ZipEntry => ({ name, data: Buffer.from(JSON.stringify(value)) });
+  /** backup.json, with `hardware` when given. */
+  const backupJson = (hardware?: Record<string, unknown>): ZipEntry =>
+    json('backup.json', {
+      format: 'revolve-now-backup',
+      formatVersion: 1,
+      firmwareVersion: '0.1.0',
+      hostname: 'range-a',
+      displayName: '',
+      includesWifiCredentials: false,
+      ...(hardware ? { hardware } : {}),
+      audios: [],
+    });
+  const BACKUP_JSON = backupJson();
+
+  const restore = async (entries: ZipEntry[] | Buffer, query = ''): Promise<RestoreReport> => {
+    const zip = Buffer.isBuffer(entries) ? entries : writeStoredZip(entries);
+    const body = new FormData();
+    body.append('file', new Blob([new Uint8Array(zip)]), 'backup.zip');
+    const res = await api(`/restore${query}`, { method: 'POST', body });
+    expect(res.status).toBe(200);
+    return (await res.json()) as RestoreReport;
+  };
+
+  const saved = async (): Promise<HardwareConfigState['saved']> =>
+    ((await (await api('/config/hardware')).json()) as HardwareConfigState).saved;
+
+  it('renumbers clips under the programs that play them, and skips them the second time', async () => {
+    const clipBody = new FormData();
+    clipBody.append('file', new Blob([new Uint8Array(Buffer.from('RIFF clip'))]), 'clip.wav');
+    clipBody.append('title', 'Round trip');
+    const clip = ((await (await api('/audios', { method: 'POST', body: clipBody })).json()) as { id: number }).id;
+    const program = (
+      (await (
+        await api('/programs', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: 'Round trip',
+            series: [{ name: 'S', events: [{ duration: 1, audio_ids: [3, clip] }] }],
+          }),
+        })
+      ).json()) as { id: number }
+    ).id;
+    const zip = Buffer.from(await (await api('/backup')).arrayBuffer());
+
+    await api(`/programs/${String(program)}/delete`, { method: 'DELETE' });
+    await api(`/audios/${String(clip)}/delete`, { method: 'DELETE' });
+    // Taken by something else, so the restored clip cannot keep its old id.
+    const squatter = new FormData();
+    squatter.append('file', new Blob([new Uint8Array(Buffer.from('RIFF other'))]), 'other.wav');
+    squatter.append('title', 'Other');
+    await api('/audios', { method: 'POST', body: squatter });
+
+    const report = await restore(zip, '?hardware=false');
+    const restoredClip = report.audios.find((item) => item.sourceId === clip);
+    expect(restoredClip).toMatchObject({ result: 'added', title: 'Round trip' });
+    expect(restoredClip?.id).not.toBe(clip);
+    const restoredProgram = report.programs.find((item) => item.sourceId === program);
+    const stored = (await (await api(`/programs/${String(restoredProgram?.id)}`)).json()) as {
+      series: { events: { audio_ids: number[] }[] }[];
+    };
+    expect(stored.series[0].events[0].audio_ids).toEqual([3, restoredClip?.id]);
+
+    const again = await restore(zip, '?hardware=false');
+    expect([...again.audios, ...again.programs].every((item) => item.result === 'skipped')).toBe(true);
+  });
+
+  it('saves the hardware onto the defaults and keeps this board’s name unless asked', async () => {
+    const entries = [backupJson({ hostname: 'range-a', i2sMclkGpio: 3 })];
+
+    expect((await restore(entries)).hardware.result).toBe('saved');
+    expect(await saved()).toMatchObject({ hostname: HARDWARE_DEFAULTS.hostname, i2sMclkGpio: 3 });
+
+    expect((await restore(entries, '?name=true')).hardware.result).toBe('saved');
+    expect((await saved()).hostname).toBe('range-a');
+
+    expect((await restore(entries, '?name=true')).hardware.result).toBe('unchanged');
+  });
+
+  it('skips the hardware with the window shut, and restores the rest', async () => {
+    await withButton();
+    const report = await restore([
+      backupJson({ i2sMclkGpio: 3 }),
+      json('programs/1000.json', { title: 'Still restored', series: [] }),
+    ]);
+    expect(report.hardware).toMatchObject({
+      result: 'skipped',
+      problem: { type: '/problems/hardware_config_window_closed' },
+    });
+    expect(report.programs[0].result).toBe('added');
+    expect((await saved()).i2sMclkGpio).toBe(HARDWARE_DEFAULTS.i2sMclkGpio);
+  });
+
+  it('calls hardware already in place unchanged, even with the window shut', async () => {
+    await withButton();
+    const report = await restore([backupJson({})]);
+    expect(report.hardware).toEqual({ result: 'unchanged' });
+  });
+
+  it('refuses a backup from before backup.json with a sentence that says so', async () => {
+    const zip = writeStoredZip([json('manifest.json', { format: 'revolve-now-backup', formatVersion: 1 })]);
+    const body = new FormData();
+    body.append('file', new Blob([new Uint8Array(zip)]), 'backup.zip');
+    const res = await api('/restore', { method: 'POST', body });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { detail: string }).detail).toContain('development build');
+  });
+
+  it('reports a value the device refuses, with its reason', async () => {
+    const report = await restore([backupJson({ ledGpio: 27 })]);
+    expect(report.hardware).toMatchObject({
+      result: 'refused',
+      problem: { type: '/problems/hardware_config_invalid' },
+    });
+  });
+
+  it('drops references to a clip it could not restore', async () => {
+    const report = await restore([
+      BACKUP_JSON,
+      { name: 'audio/1000.wav', data: Buffer.from('not a wav') },
+      json('programs/1000.json', { title: 'P', series: [{ name: 'S', events: [{ duration: 1, audio_ids: [1000] }] }] }),
+    ]);
+    expect(report.audios[0]).toMatchObject({ result: 'refused', title: 'Restored clip 1000' });
+    expect(report.programs[0]).toMatchObject({ result: 'added', droppedAudioIds: [1000] });
+  });
+
+  it('stops where a truncated archive ends, keeping what came before', async () => {
+    const whole = writeStoredZip([
+      BACKUP_JSON,
+      json('programs/1000.json', { title: 'Before the cut', series: [] }),
+      json('programs/1001.json', { title: 'After the cut', series: [] }),
+    ]);
+    const report = await restore(whole.subarray(0, whole.indexOf('After the cut')));
+    expect(report.programs.map((item) => item.title)).toEqual(['Before the cut']);
+    expect(report.stoppedEarly?.type).toBe('/problems/backup_invalid');
+  });
+
+  it('refuses a damaged entry on its own', async () => {
+    const zip = writeStoredZip([BACKUP_JSON, json('programs/1000.json', { title: 'Damaged', series: [] })]);
+    zip[zip.indexOf('Damaged')] ^= 0x01;
+    const report = await restore(zip);
+    expect(report.programs[0]).toMatchObject({ result: 'refused', problem: { type: '/problems/backup_invalid' } });
   });
 });

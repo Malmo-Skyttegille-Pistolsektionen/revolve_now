@@ -9,8 +9,7 @@
 #
 # Pin map and what this board still lacks: docs/HARDWARE.md, "Board profiles".
 
-# Turn0. Refused by the validator until #505 - boot falls back to these
-# defaults and still drives it, but saving any hardware config fails.
+# Turn0.
 CONFIG_RT_TARGET_GPIO=3
 
 # Six APA102s on GPIO0/46, which the WS2812 driver cannot drive. Off also keeps
@@ -20,6 +19,8 @@ CONFIG_RT_RGB_LED_ENABLED=n
 CONFIG_RT_I2S_BCK_GPIO=47
 CONFIG_RT_I2S_WS_GPIO=14
 CONFIG_RT_I2S_DOUT_GPIO=21
+# The hand-fitted breakout is silent without it from a cold power-up.
+CONFIG_RT_I2S_MCLK_GPIO=48
 
 # USB Serial/JTAG only, and the native USB pins are not wired. Logs still
 # reach UART0 (GPIO43/44).
