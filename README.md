@@ -12,6 +12,11 @@ over Server-Sent Events, and manages the stored programs and audio.
   <img src="docs/site/img/run-phone.png" width="300" alt="The Run page on a phone, partway through a program">
 </p>
 
+> [!IMPORTANT]
+> **The circuit boards are still under development.** Before ordering any on
+> your own, [contact us](https://github.com/Malmo-Skyttegille-Pistolsektionen/revolve_now/issues) to confirm that you don't order something that
+> does not work 100 % yet.
+
 ## ⚠️ SAFETY WARNING — READ BEFORE INSTALLING OR OPERATING
 
 **This device moves steel on a live firing range, and it moves it on a timer.**
@@ -92,6 +97,8 @@ should work.
 | [`firmware/`](firmware/README.md) | The ESP-IDF firmware: target IO, audio, storage, REST + SSE server |
 | [`webapp/`](webapp/README.md) | The React front end, embedded in the firmware's application image |
 | [`resources/`](resources/README.md) | Shipped programs and audio clips flashed onto the device |
+| [`hardware/enclosure/`](hardware/enclosure/README.md) | A 3D-printable box for the rev 2 main board |
+| [`hardware/`](hardware/README.md) | KiCad sources of the boards, with what was sent to the fab |
 | [`hardware/relay_box/`](hardware/relay_box/README.md) | A 3D-printable box for the rev 2 controller board, its relay board and the 230 V connectors |
 | [`docs/`](docs/) | The [decision log](docs/DECISIONS.md), [how releases are cut](docs/RELEASING.md), and the source of the documentation site |
 

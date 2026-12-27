@@ -49,40 +49,16 @@ been cut are listed in [`contracts/README.md`](contracts/README.md); **they stop
 being available once 1.0.0 ships**, because from then on there is a deployed
 client.
 
-**An API change reaches the release version only through the commit.** The
-product tag is semver, and git-cliff derives it from the Conventional Commits
-since the last tag: `feat:` bumps the minor, `fix:` the patch, and either a `!`
-in the subject or a `BREAKING CHANGE:` footer in the body bumps the major (see
-`docs/RELEASING.md`). So a contract change has to be carried upstream twice, by
-hand:
+**An API change reaches the release version only through the commit.** So a
+contract change has to be carried upstream twice, by hand:
 
 1. **In the contract** — a breaking change moves the path prefix (`/api/v3`),
    because that is what a deployed client branches on.
-2. **In the commit** — that same change is committed with `!` or
-   `BREAKING CHANGE:`, because the commit is the only thing the release
-   version is computed from.
+2. **In the commit** — that same change is marked breaking, as
+   [`CONTRIBUTING.md`](CONTRIBUTING.md#commits-and-pull-requests) describes.
 
-Miss the second and a breaking API change ships under a minor bump. Nothing
+Miss the second and a breaking API change ships under a smaller bump. Nothing
 checks that the commit type matches the change the spec actually describes.
-
-**"The commit" is two pieces of text, and both are checked.** Merges here are
-squash-only, with the subject taken from `PR_TITLE` and the body from
-`COMMIT_MESSAGES`. So the subject on `main` is the pull request title, checked
-by the `conventional commit title` job, while the body is every branch commit
-message concatenated. `cliff.toml` sets `conventional_commits = true`, so a
-`BREAKING CHANGE:` (or `BREAKING-CHANGE:`) footer **in that body** marks the
-commit breaking whatever the subject says. The `release bump matches title`
-job (`.github/workflows/check-semantic-pr.yml`) fails a pull request whose
-branch commits carry such a footer while its title has no `!`. `4690beb` on
-`main` predates the check and is exactly this: a `fix:` title over a breaking
-footer. A footer copied from a template, or written to explain an
-intermediate step, fails the same way — so treat `BREAKING CHANGE:` as a
-release declaration wherever it is written, not as prose.
-
-> Below 1.0 git-cliff bumps the **minor** for a breaking change, not the major.
-> The repository has no tag yet, so that is today's behaviour — it stops
-> applying the moment 1.0.0 is cut, which is also when the additive rule starts
-> having a deployed client to protect.
 
 `.github/workflows/contracts.yml` enforces the additive rule: it runs
 `contracts/validate.sh` on every PR, and its `breaking change detection` job
@@ -226,9 +202,8 @@ the credential has to be rotated.
 
 ## Conventions
 
-- Conventional Commits for commit subjects and PR titles.
-- Every commit is signed off (`git commit -s`).
-- Work on a branch and open a PR; never push to `main`.
+- Commits and pull requests (titles, sign-off, branches, breaking changes):
+  follow [`CONTRIBUTING.md`](CONTRIBUTING.md#commits-and-pull-requests).
 - Run `pre-commit run --all-files` before pushing — CI runs the same hooks.
 - Vendored code (`firmware/lib/psychic_http/`, `arduinojson/`, `dns_server/`)
   and `resources/` are never reformatted; fixes go on our side of the boundary.

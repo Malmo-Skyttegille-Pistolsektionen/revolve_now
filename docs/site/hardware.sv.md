@@ -1,5 +1,10 @@
 # Hårdvara och inkoppling
 
+!!! warning "Kretskorten är fortfarande under utveckling"
+
+    Innan du beställer egna kort, [kontakta oss](https://github.com/Malmo-Skyttegille-Pistolsektionen/revolve_now/issues), så att du inte
+    beställer något som ännu inte fungerar till 100 %.
+
 Så här måste en tavelanläggning vara beskaffad, elektriskt, innan ett kort kan
 styra den — det en klubbmedlem som sätter upp en andra enhet behöver innan
 något annat på den här webbplatsen är till nytta.
@@ -127,7 +132,7 @@ fortsätter den över WiFi som tidigare. Inget behöver slås på, och
 [att ansluta](connecting.md#a-network-cable) kräver ingen installation.
 
 Koppla den till de här stiften — samma på ESP32-S3-DevKitC-1 och på klubbens
-eget Revolve Now-kort, vars ej monterade W5500 använder dem:
+eget Revolve Now-huvudkort, vars W5500 (`U10`) är kopplad till dem:
 
 | Modulens stift | GPIO |
 |---|---|

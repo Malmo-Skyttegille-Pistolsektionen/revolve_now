@@ -25,7 +25,7 @@ jobs:
   # The title job above checks the subject only, but squash-merging also keeps
   # every branch commit's body (`COMMIT_MESSAGES`), and a `BREAKING CHANGE:`
   # footer there marks the release breaking whatever the title says (#282,
-  # AGENTS.md). This fails a footer the title does not declare with `!`.
+  # CONTRIBUTING.md). This fails a footer the title does not declare with `!`.
   bump:
     name: release bump matches title
     runs-on: ubuntu-latest
