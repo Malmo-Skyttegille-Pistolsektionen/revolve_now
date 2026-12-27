@@ -59,6 +59,9 @@ thought at the time). Dates: "Aug 2026" = earlier sessions; exact date where kno
 | D-46 | Wired Ethernet beside WiFi, probed at boot, with no onboarding of its own | Decided | 2026-10-06 |
 | D-47 | Updates from GitHub are found and checked by the browser; the device only receives an upload | Decided | 2026-10-06 |
 | D-48 | Backup and restore are the device's; a restore only adds, and never carries WiFi credentials | Decided | 2026-10-06 |
+| D-50 | A bank is level-driven or a pulsed latching relay, chosen per bank | Decided | 2026-10-27 |
+| D-51 | The control lock survives a restart, and setting it needs the button | Decided | 2026-10-28 |
+| D-52 | The configuration window opens for the one client that asked | Decided | 2026-10-30 |
 
 ## D-01 — Merge into a monorepo *(Decided, Aug 2026)*
 
@@ -1590,6 +1593,16 @@ has no E2E coverage of its accepted path. The ZIP layout is covered by
 `firmware/host_test/test_zip_writer`, whose expectations were checked against
 Python's `zipfile` and `unzip -t`.
 
+*Re-examined 2026-10-28, in the security audit:* the gate stays the window
+alone. Adding the control lock would again protect nothing while the lock is
+off and block a fault report while it is on. What remains exposed is a LAN
+client watching for somebody at the board to open the window; the five-minute
+window bounds it.
+
+*Superseded in part by D-52:* that remaining exposure was confirmed on a board
+(#656), and the window now opens for the one client that asked for it rather
+than for the network.
+
 ## D-40 — "Admin mode" is renamed `control-lock`, everywhere *(Decided 2026-08-26)*
 
 **Decision:** the write lock is called **`control-lock`** in every surface it
@@ -1729,6 +1742,10 @@ typed. **43 and 44** are UART0 and carry the serial console, which is the way
 back from a bad configuration — the same argument that already refuses 19/20 on
 the other socket. Both are now refused. One pin per board was typed once and
 got lucky; eight is eight chances.
+
+*Amended 2026-10-28:* octal mode takes **33 and 34** as well - ESP-IDF's
+ESP32-S3 GPIO notes list 33-37 as SPIIO4-7 and SPIDQS - so the refused range is
+33-37, leaving 20 pins rather than 22.
 
 **Staged, each stage its own PR.** (1) `rt_logic`, NVS and the pin driver, with
 no contract change — the bank vector, the migration from the pre-bank
@@ -2145,12 +2162,136 @@ change, but several dollars more per jack and weeks of lead time for one part.
 inside one counter would say one board has two states, when the two will be
 revised independently by different people.
 
+## D-50 — A bank is level-driven or a pulsed latching relay, chosen per bank *(Decided 2026-10-27)*
+
+**Decision:** each bank has a `drive` (#636). `level`, the default and every
+bank before this, holds one pin at the shown or hidden level. `latching` drives
+a latching relay: `gpio` is pulsed to show the bank and `hideGpio` to hide it,
+each for `pulseMs` (default 100, 10–1000), with both pins released between
+pulses. `activeLow` keeps one meaning — which level is active — so on a
+latching bank it is the pulse level.
+
+**Per bank, beside level rather than instead of it.** The relay box is the
+first latching hardware; the PCB rev 1 and the PoC stay level-driven, and one
+device may mix the two. The pulse length is per bank for the same reason the
+polarity is (D-41): it belongs to the relay on that bank.
+
+**At boot a latching bank is pulsed to its boot state.** A latching relay keeps
+whatever it held at power-off and cannot be read back, so the only way to make
+D-31 true is to tell it. Both pins are set released before either is
+configured as an output, so nothing pulses before that deliberate one.
+
+**Show and hide never overlap.** A command arriving mid-pulse releases the
+other pin first, cutting the old pulse short rather than queueing behind it.
+
+**What a latching bank reports is what was last sent.** `padLevel` reads the
+show pin, which rests released, so diagnostics gains `drive` and `shown` and the
+web app shows "last sent" for those banks rather than a pad level that says
+nothing.
+
+**Additive.** The three fields are optional in a request, and an omitted one
+keeps the bank's current value, so a client that predates them cannot turn a
+latching bank back into a level one by saving. A drive a firmware does not
+know, read from NVS, stays `level`.
+
+**Rejected:** *a device-wide drive* — it forbids the mixed device, for no
+saving. *One toggle pin per bank* — `docs/site/hardware.md` already rules out
+hardware that moves on each pulse; a toggled relay drifts out of step with the
+device the first time a pulse is missed. *Holding the coil for the whole state*
+— that is a level bank, and what a latching relay exists to avoid.
+
+## D-51 — The control lock survives a restart, and setting it needs the button *(Decided 2026-10-28)*
+
+**Decision:** the control lock's password is kept in NVS as a verifier — a
+16-byte random salt and a 32-byte PBKDF2-HMAC-SHA256 key
+(`kControlLockKdfIterations` rounds), never the password — and restored at
+boot. Sessions stay in RAM: after a restart the lock is still on and every
+client logs in again. `POST /control-lock/enable` needs the configuration
+window (three presses of BOOT). `POST /control-lock/disable` takes a session
+**or** an open window.
+
+**Why.** Before this, the lock lived in RAM and the first caller after a boot
+set the password. So anything that rebooted the device unlocked it, and
+whoever asked first afterwards owned it. The security audit found three ways
+to cause such a reboot without logging in (#639, #640, #646). Fixing those
+closed the known ones, not the class. A persisted lock no longer cares how the
+device restarted.
+
+**Why the button to set it.** Persistence alone would make "first caller sets
+the password" permanent rather than until the next power-cycle. The window is
+the proof of presence the device already has (#144, D-39). It is not held shut
+by a run, unlike for hardware configuration: locking the device mid-run is a
+reasonable thing to want.
+
+**Why the button can also turn it off.** A restart is no longer the way back
+from a forgotten password, so somebody at the board has to have one that keeps
+the uploads and the settings. A factory reset still works, and takes the lock
+with it, because it erases the whole NVS partition.
+
+**What a build without a button does.** It has nothing to press, so it can turn
+the lock on without the window, as before, but it can only turn it off with a
+session. The QEMU profile sets `CONFIG_RT_CONTROL_LOCK_NEEDS_WINDOW=n`, because
+its GPIO0 reads pressed from boot and the window can never open, and the E2E
+suite turns the lock on before every spec.
+
+**Contract.** A breaking change taken before 1.0.0: `enable` gains a `403`, and
+`disable` accepts a request it used to refuse. Recorded in
+`contracts/README.md` with the other pre-release exceptions.
+
+## D-52 — The configuration window opens for the one client that asked *(Decided 2026-10-30)*
+
+**Decision:** three presses of BOOT open the configuration window for one
+client, not for the network. A client first calls `POST
+/api/v2/config-window/request` and receives a 16-byte random token; the
+presses then grant the window to the one request waiting. With more than one
+waiting they grant nobody, and each of those clients reads `conflict` from
+`GET /api/v2/config-window`. Every route behind the window — the bundle
+(D-39), `PUT` and `reset` of the hardware configuration, the WiFi scan and
+`PUT`, the hardware part of a restore, and the control lock's `enable` and
+window-based `disable` (D-51) — requires the token in `X-Config-Window`. The
+logic is `rt::ConfigWindow`, host-tested.
+
+**Why.** The window was one device-wide deadline, and every guard checked only
+that. On a board (#656), a client that was not at the board downloaded the
+coredump while somebody else had opened the window, and turned the control
+lock on and off without a password. The `configWindow` event told it when.
+
+**Why the presses come last.** The obvious binding — give a token to the first
+client that claims the window after the presses — is the race the setup portal
+had, where whoever polls fastest wins (#642). Making the presses the final step
+that commits exactly one waiting request, and nothing when there are several,
+is the same shape #642 gave the portal. Somebody polling with their own
+requests turns the presses into a conflict, and can keep doing so while they
+stay on the network; they cannot take the window. A conflict shows magenta on
+the LED, a grant cyan.
+
+**What it does not fix.** Pressing BOOT without having asked, while another
+client's request is the only one waiting, grants that client. The web app never
+says "press BOOT" until it has asked. At most four requests wait at once, and a
+fifth is refused (`409 /problems/config_window_busy`): evicting the oldest would
+let a flood leave its own request as the only one.
+
+**What stays public.** The `configWindow` event still says whether a window is
+open, and is now about the window whoever holds it. `writeWindow` in `GET
+/config/hardware` is about the client asking. Neither can be used without the
+token.
+
+**Kept.** Five minutes, and a run holds the window shut except for the control
+lock (D-51). Asking again with the token held renews an open window at the
+next presses. The token is its own header and never a cookie, so a cross-site
+form cannot carry it, and it is not the control lock's token. A build without a
+button still treats every client as holding the window; the QEMU profile's
+stuck GPIO0 means a request waits there and is never granted, as the window
+never opened there before.
+
+**Contract.** Breaking, taken before 1.0.0: routes that accepted a request with
+the window open now refuse one without its token. Recorded in
+`contracts/README.md` with the other pre-release exceptions.
+
 ## Open questions
 
 - **Are `app` / `x86_linux` used by anyone?** (asked — drives D-03's
   archive-or-keep follow-up)
-- **The control lock is off after every boot** — acceptable security posture, or a
-  cross-component contract change?
 - **CORS:** firmware allowlist vs MicroPython reflect-any — the contract
   must pick one.
 - **Reinstate `GET /status`** as a v2-shaped snapshot for debugging?

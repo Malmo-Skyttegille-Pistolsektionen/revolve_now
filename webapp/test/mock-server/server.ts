@@ -20,6 +20,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type {
+  ConfigWindowStatus,
   HardwareConfig,
   HardwareConfigState,
   Program,
@@ -42,6 +43,7 @@ import type {
 import type { EventLocation } from '../../src/lib/run-position';
 import { locateEvent, seriesTotalMs } from '../../src/lib/run-position';
 import type { Clock } from './clock';
+import { ConfigWindowModel, type Press } from './config-window';
 import { realClock } from './clock';
 import { readStoredZip, writeStoredZip, type ZipEntry } from './zip';
 
@@ -59,6 +61,8 @@ const PROBLEMS = {
   // auth
   '/problems/control_lock_credentials_required': { title: 'Control lock credentials required', status: 401 },
   '/problems/invalid_password': { title: 'Invalid password', status: 401 },
+  '/problems/origin_not_allowed': { title: 'Origin not allowed', status: 403 },
+  '/problems/host_not_allowed': { title: 'Host not allowed', status: 421 },
   // not found
   '/problems/route_not_found': { title: 'Route not found', status: 404 },
   '/problems/program_not_found': { title: 'Program not found', status: 404 },
@@ -92,6 +96,10 @@ const PROBLEMS = {
     title: 'The configuration window is closed',
     status: 403,
   },
+  '/problems/config_window_busy': {
+    title: 'Too many requests for the configuration window',
+    status: 409,
+  },
   '/problems/hardware_config_serial_only': {
     title: 'That setting changes only from the serial console',
     status: 400,
@@ -111,6 +119,7 @@ const PROBLEMS = {
   '/problems/restart_failed': { title: 'Could not start the restart', status: 500 },
   // A flash write failing on the device; the mock never writes flash.
   '/problems/ota_write_failed': { title: 'Could not write the firmware', status: 500 },
+  '/problems/control_lock_store_failed': { title: 'Could not store the control lock', status: 500 },
 } satisfies Record<ProblemType, { title: string; status: number }>;
 
 /**
@@ -128,11 +137,11 @@ function pinRefusal(gpio: number): string | null {
   if (
     (gpio >= 22 && gpio <= 25) ||
     (gpio >= 26 && gpio <= 32) ||
-    (gpio >= 35 && gpio <= 37) ||
+    (gpio >= 33 && gpio <= 37) ||
     gpio === 43 ||
     gpio === 44
   ) {
-    return "That GPIO is wired to the module's flash or PSRAM (26-32, and 35-37 for this board's octal PSRAM), carries the serial console on UART0 (43, 44), or does not exist on this chip (22-25). Driving it stops the device booting or takes away the way back in.";
+    return "That GPIO is wired to the module's flash or PSRAM (26-32, and 33-37 for this board's octal PSRAM), carries the serial console on UART0 (43, 44), or does not exist on this chip (22-25). Driving it stops the device booting or takes away the way back in.";
   }
   if (gpio === 19 || gpio === 20) {
     return 'GPIO 19 and 20 are the USB serial connection. Using one would remove the serial console, which is how this setting is put back if it turns out to be wrong.';
@@ -147,6 +156,10 @@ function pinRefusal(gpio: number): string | null {
 /** `rt::kMaxTargetBanks` and `rt::kMaxBankNameLength` in target_bank.h. */
 const MAX_TARGET_BANKS = 8;
 const MAX_BANK_NAME_LENGTH = 16;
+/** `rt::kDefaultPulseMs`, `kMinPulseMs` and `kMaxPulseMs` in target_bank.h (#636). */
+const DEFAULT_PULSE_MS = 100;
+const MIN_PULSE_MS = 10;
+const MAX_PULSE_MS = 1000;
 /** The letter a bank's position gives it, `rt::bank_letter`. */
 const BANK_LETTERS = 'ABCDEFGH';
 
@@ -158,9 +171,23 @@ function hardwareConfigRefusal(config: HardwareConfig): string | null {
   if (banks.length < 1 || banks.length > MAX_TARGET_BANKS) {
     return `A device drives between one and ${MAX_TARGET_BANKS} target banks.`;
   }
+  const hidePins: number[] = [];
   for (const bank of banks) {
     const refusal = pinRefusal(bank.gpio);
     if (refusal !== null) return refusal;
+    // Range-checked on every bank; only a latching bank drives its hide pin.
+    const pulseMs = bank.pulseMs ?? DEFAULT_PULSE_MS;
+    if (!Number.isInteger(pulseMs) || pulseMs < MIN_PULSE_MS || pulseMs > MAX_PULSE_MS) {
+      return `A latching bank's pulse must last between ${MIN_PULSE_MS} and ${MAX_PULSE_MS} ms.`;
+    }
+    const hideGpio = bank.hideGpio ?? -1;
+    if (bank.drive === 'latching') {
+      const hide = pinRefusal(hideGpio);
+      if (hide !== null) return hide;
+      hidePins.push(hideGpio);
+    } else if (!Number.isInteger(hideGpio) || hideGpio < -1 || hideGpio > 48) {
+      return 'A target GPIO must be between 0 and 48.';
+    }
     if (bank.name.length > MAX_BANK_NAME_LENGTH) {
       return `A bank name is at most ${MAX_BANK_NAME_LENGTH} characters.`;
     }
@@ -191,7 +218,7 @@ function hardwareConfigRefusal(config: HardwareConfig): string | null {
     }
   }
 
-  const inUse = [...banks.map((bank) => bank.gpio), config.ledGpio, ...i2s, ...eth];
+  const inUse = [...banks.map((bank) => bank.gpio), ...hidePins, config.ledGpio, ...i2s, ...eth];
   if (new Set(inUse).size !== inUse.length) return PIN_COLLISION;
 
   if (!config.wifiEnabled && !config.ethEnabled) {
@@ -224,7 +251,7 @@ function hardwareConfigRefusal(config: HardwareConfig): string | null {
  */
 export const HARDWARE_DEFAULTS: HardwareConfig = {
   // One bank, which is every device shipped so far (#207, D-41).
-  banks: [{ gpio: 5, activeLow: true, name: '' }],
+  banks: [{ gpio: 5, activeLow: true, name: '', drive: 'level', hideGpio: -1, pulseMs: DEFAULT_PULSE_MS }],
   hostname: 'revolve-now',
   displayName: '',
   targetsShownAtBoot: true,
@@ -282,6 +309,11 @@ const MAX_STARTUP_ISSUES = 8;
 /** Per-event clamp the firmware applies on parse. */
 const MIN_DURATION_MS = 1;
 const MAX_DURATION_MS = 3600000;
+
+/** `kMaxProgramSeries`, `kMaxSeriesEvents`, `kMaxEventAudioIds` in rt_logic/program.h. */
+const MAX_PROGRAM_SERIES = 64;
+const MAX_SERIES_EVENTS = 128;
+const MAX_EVENT_AUDIO_IDS = 8;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(here, '../data');
@@ -354,8 +386,13 @@ export interface MockSeed {
    * array when it names that.
    */
   hardware?: Partial<HardwareConfig>;
-  /** Whether the button-opened configuration window is open (#144). */
-  configWindowOpen?: boolean;
+  /**
+   * Whether the device has a BOOT button (#144, D-52). With one, the
+   * configuration window opens only for the client that asked, once a test
+   * calls `pressBoot()`. Without - the default, and what the dev server wants -
+   * every client may configure, as on a firmware built without the button.
+   */
+  button?: boolean;
   /**
    * What the boot scan complained about, served by `GET /diagnostics/info`
    * (D-25). Defaults to none, which is what a clean boot reports.
@@ -566,8 +603,14 @@ function normalizeProgram(raw: Record<string, unknown>, id: number): Program | n
     return list.filter(isRecord);
   };
 
-  const series: Series[] = recordsOf(raw.series).map((entry) => {
-    const events: Event[] = recordsOf(entry.events).map((rawEvent) => {
+  // The shape ceilings in `rt_logic/program.h`, refused like the rest.
+  const atMost = <T>(list: T[], max: number): T[] => {
+    if (list.length > max) refused = true;
+    return list;
+  };
+
+  const series: Series[] = atMost(recordsOf(raw.series), MAX_PROGRAM_SERIES).map((entry) => {
+    const events: Event[] = atMost(recordsOf(entry.events), MAX_SERIES_EVENTS).map((rawEvent) => {
       // Required and an integer, as parse_event has it.
       if (!Number.isInteger(rawEvent.duration)) refused = true;
       const duration = Number.isInteger(rawEvent.duration) ? (rawEvent.duration as number) : 0;
@@ -581,7 +624,7 @@ function normalizeProgram(raw: Record<string, unknown>, id: number): Program | n
       if (!banks.ok) refused = true;
       else if (banks.banks !== undefined) event.banks = banks.banks;
       if (rawEvent.audio_ids !== undefined && rawEvent.audio_ids !== null) {
-        const ids = listOf(rawEvent.audio_ids);
+        const ids = atMost(listOf(rawEvent.audio_ids), MAX_EVENT_AUDIO_IDS);
         if (!ids.every((v) => Number.isInteger(v))) refused = true;
         // An integer outside int32 is dropped, as `is<int32_t>()` drops it.
         event.audio_ids = ids.filter(
@@ -675,11 +718,15 @@ export interface MockServer {
    */
   restart(): void;
   /**
-   * Open or shut the button window without a button. The firmware's lapses
-   * after five minutes, which is a thing a page has to survive - so a test
-   * needs to be able to shut one that was open (#341).
+   * Three presses of BOOT: opens the window for the one client waiting, or for
+   * nobody when several are (D-52). Only on a device seeded with `button`.
    */
-  setConfigWindow(open: boolean): void;
+  pressBoot(): Press;
+  /**
+   * Shut the window and forget every request. The firmware's lapses after
+   * five minutes, which a page has to survive (#341).
+   */
+  closeConfigWindow(): void;
   /** Bind a real socket (for tests that want to speak HTTP). Resolves to the bound port. */
   listen(): Promise<number>;
   /** Stop timers, drop SSE clients, close the socket if one was opened. */
@@ -711,15 +758,19 @@ interface SSEClient {
 
 /** `rt::kOpenWindowHint` in firmware/lib/rt_logic/problem.h. */
 const OPEN_WINDOW_HINT =
-  'Press the BOOT button on the device (marked BOOT or FLASH) three times within ten seconds to open a five-minute configuration window, then try again.';
+  'Ask for the configuration window first (Expert mode, in the web app), then press the BOOT button on the device (marked BOOT or FLASH) three times within ten seconds, and try again.';
 
 /**
  * `rt::apply_hardware_patch`'s shape checks: the refusals the firmware answers
  * before it reads a value. A patch it accepts comes back with every bank
  * filled in the way ArduinoJson's `entry["gpio"] | 0` does, so a half-written
- * entry reaches validation as GPIO 0 and is refused there.
+ * entry reaches validation as GPIO 0 and is refused there. The latching fields
+ * (#636) fall back to the bank at the same index in `current` instead.
  */
-function parseHardwarePatch(parsed: Record<string, unknown> | null):
+function parseHardwarePatch(
+  parsed: Record<string, unknown> | null,
+  current: HardwareConfig['banks'],
+):
   | { patch: Partial<HardwareConfig> }
   | {
       type: '/problems/hardware_config_invalid' | '/problems/hardware_config_serial_only';
@@ -762,11 +813,25 @@ function parseHardwarePatch(parsed: Record<string, unknown> | null):
         ofBanks: true,
       };
     }
-    patch.banks = patch.banks.map((bank: Partial<HardwareConfig['banks'][number]>) => ({
-      gpio: typeof bank.gpio === 'number' ? bank.gpio : 0,
-      activeLow: typeof bank.activeLow === 'boolean' ? bank.activeLow : true,
-      name: typeof bank.name === 'string' ? bank.name : '',
-    }));
+    const drives: unknown[] = patch.banks.map((bank: Record<string, unknown>) => bank.drive);
+    if (drives.some((drive) => drive !== undefined && drive !== null && drive !== 'level' && drive !== 'latching')) {
+      return {
+        type: '/problems/hardware_config_invalid',
+        detail: "A bank's 'drive' must be 'level' or 'latching'",
+        ofBanks: true,
+      };
+    }
+    patch.banks = patch.banks.map((bank: Partial<HardwareConfig['banks'][number]>, index) => {
+      const was = current[index];
+      return {
+        gpio: typeof bank.gpio === 'number' ? bank.gpio : 0,
+        activeLow: typeof bank.activeLow === 'boolean' ? bank.activeLow : true,
+        name: typeof bank.name === 'string' ? bank.name : '',
+        drive: bank.drive ?? was?.drive ?? 'level',
+        hideGpio: typeof bank.hideGpio === 'number' ? bank.hideGpio : (was?.hideGpio ?? -1),
+        pulseMs: typeof bank.pulseMs === 'number' ? bank.pulseMs : (was?.pulseMs ?? DEFAULT_PULSE_MS),
+      };
+    });
   }
   return { patch };
 }
@@ -818,10 +883,10 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
   const bootConfig = (): HardwareConfig => ({ ...HARDWARE_DEFAULTS, ...(seed.hardware ?? {}) });
   let activeHardware: HardwareConfig = bootConfig();
   let savedHardware: HardwareConfig = { ...activeHardware };
-  // The firmware opens this with a button press and reports it so the app can
-  // decide whether to offer the settings at all. There is no button here, so a
-  // test drives it directly; open by default, matching a build with no button.
-  let configWindowOpen = seed.configWindowOpen ?? true;
+  // boot_button's window (D-52): bound to the client that asked, on a device
+  // with a button. Without one every client may configure.
+  const hasButton = seed.button ?? false;
+  const configWindow = new ConfigWindowModel();
 
   // The same two copies as the hardware configuration, for the same reason: a
   // save stores, and the station keeps the association it booted with until
@@ -851,12 +916,35 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
   /** Mirrors `executor::is_running()` on the device. */
   const isRunning = (): boolean => state.programState?.running === true;
 
+  /** The `X-Config-Window` token a request carries, or ''. */
+  const windowToken = (req: IncomingMessage): string => {
+    const value = req.headers['x-config-window'];
+    return typeof value === 'string' ? value : '';
+  };
+
   /**
-   * Mirrors what the firmware reports as `writeWindow.open`: the button window
-   * AND no run in progress, so the two cannot disagree about whether a save
-   * would be accepted.
+   * `boot_button::config_window_open(token)`: this client holds the window and
+   * no run holds it shut. What `writeWindow.open` reports and every hardware,
+   * WiFi and bundle route checks, so the two cannot disagree.
    */
-  const hardwareWritable = (): boolean => configWindowOpen && !isRunning();
+  const hardwareWritable = (req: IncomingMessage): boolean =>
+    !isRunning() && (!hasButton || configWindow.holds(windowToken(req), clock.now()));
+
+  /** `boot_button::presence_window_open(token)`: not held shut by a run. */
+  const presenceWindowOpen = (req: IncomingMessage): boolean =>
+    hasButton && configWindow.holds(windowToken(req), clock.now());
+
+  /** `boot_button::window_status(token)`. */
+  function windowStatus(token: string): ConfigWindowStatus {
+    if (!hasButton) {
+      return isRunning() ? { state: 'closed', remainingSeconds: 0 } : { state: 'open', remainingSeconds: 300 };
+    }
+    const { state: windowState, remainingMs } = configWindow.state(token, clock.now());
+    if (isRunning() && (windowState === 'open' || windowState === 'elsewhere')) {
+      return { state: 'closed', remainingSeconds: 0 };
+    }
+    return { state: windowState, remainingSeconds: Math.floor(remainingMs / 1000) };
+  }
 
   /**
    * What a reboot does: adopt everything that was saved. One function, called
@@ -1067,8 +1155,11 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
    */
   function padLevel(index: number): number {
     const bank = activeHardware.banks[index];
+    const activeLow = bank?.activeLow ?? true;
+    // A latching bank's show pin rests released between pulses (#636).
+    if (bank?.drive === 'latching') return activeLow ? 1 : 0;
     const shown = state.bankShown[index] ?? false;
-    return shown === (bank?.activeLow ?? true) ? 0 : 1;
+    return shown === activeLow ? 0 : 1;
   }
 
   /** Mirrors `rt::Executor::set_targets`: only the named banks move. */
@@ -1105,16 +1196,20 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
   }
 
   /**
-   * `sse_hub::broadcast_config_window` (#144). The firmware sends this on the
-   * transition only, so the mock does too - and the transition includes a run
-   * starting or stopping, because the run is part of the answer.
+   * `sse_hub::broadcast_config_window` (#144), from boot_button's task: on a
+   * change to whether a window is open for anybody, to its deadline, or on a
+   * press outcome (D-52). Only a device with a button has that task.
    */
-  let lastPublishedWindowOpen: boolean | null = null;
+  let lastPublished = { open: false, until: 0, outcomes: 0 };
+  let pressOutcomes = 0;
   function broadcastConfigWindowIfChanged(): void {
-    const open = hardwareWritable();
-    if (open === lastPublishedWindowOpen) return;
-    lastPublishedWindowOpen = open;
-    const payload = { open, remainingSeconds: open ? 300 : 0 };
+    if (!hasButton) return;
+    const now = clock.now();
+    const open = !isRunning() && configWindow.open(now);
+    const next = { open, until: configWindow.until(), outcomes: pressOutcomes };
+    if (JSON.stringify(next) === JSON.stringify(lastPublished)) return;
+    lastPublished = next;
+    const payload = { open, remainingSeconds: open ? Math.floor((configWindow.until() - now) / 1000) : 0 };
     const message = `event: configWindow\ndata: ${JSON.stringify(payload)}\n\n`;
     clients.forEach(({ res }) => res.write(message));
   }
@@ -1314,7 +1409,7 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
    */
   function restoreArchive(
     zip: Buffer,
-    options: { hardware: boolean; name: boolean },
+    options: { hardware: boolean; name: boolean; windowOpen: boolean },
   ): { problem: { type: ProblemType; detail: string } } | { report: RestoreReport } {
     const { entries, error } = readStoredZip(zip);
     const DAMAGED = 'The entry does not match its checksum - the file is damaged. Download a new backup.';
@@ -1406,7 +1501,10 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
       if (!options.hardware) {
         report.hardware = { result: 'notRequested' };
       } else {
-        const shape = parseHardwarePatch(isRecord(manifest.hardware) ? manifest.hardware : null);
+        const shape = parseHardwarePatch(
+          isRecord(manifest.hardware) ? manifest.hardware : null,
+          HARDWARE_DEFAULTS.banks,
+        );
         if ('type' in shape) {
           report.hardware = { result: 'refused', problem: problemBody(shape.type, shape.detail) };
         } else {
@@ -1420,7 +1518,7 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
           // Compared before the window, so a board already set up that way needs no press.
           if (JSON.stringify(candidate) === JSON.stringify(savedHardware)) {
             report.hardware = { result: 'unchanged' };
-          } else if (!configWindowOpen) {
+          } else if (!options.windowOpen) {
             report.hardware = {
               result: 'skipped',
               problem: problemBody('/problems/hardware_config_window_closed', OPEN_WINDOW_HINT),
@@ -1680,6 +1778,27 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
       return;
     }
 
+    // --- The configuration window (D-52) ---
+
+    if (endpoint === '/config-window' && req.method === 'GET') {
+      jsonResponse(res, 200, windowStatus(windowToken(req)));
+      return;
+    }
+
+    if (endpoint === '/config-window/request' && req.method === 'POST') {
+      const token = configWindow.request(windowToken(req), clock.now());
+      if (token === null) {
+        problemResponse(
+          res,
+          '/problems/config_window_busy',
+          'Too many devices are already asking for the configuration window. Wait two minutes and ask again.',
+        );
+        return;
+      }
+      jsonResponse(res, 200, { ...windowStatus(token), token });
+      return;
+    }
+
     // POST /control-lock/enable
     if (endpoint === '/control-lock/enable' && req.method === 'POST') {
       const body = await parseBody(req);
@@ -1690,6 +1809,14 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
           '/problems/control_lock_already_enabled',
           'The control lock is already on. Log in, or turn it off before turning it on again.',
         );
+        return;
+      }
+
+      // D-51: the lock outlives a restart, so setting it needs somebody at the
+      // board - this client's window (D-52). Not held shut by a run, as
+      // boot_button::presence_window_open() is not. No button, no check.
+      if (hasButton && !presenceWindowOpen(req)) {
+        problemResponse(res, '/problems/hardware_config_window_closed', OPEN_WINDOW_HINT);
         return;
       }
 
@@ -1733,9 +1860,21 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
       return;
     }
 
+    // POST /control-lock/logout - not itself protected, always 200, as the
+    // firmware has it: the bearer token first, then the cookie.
+    if (endpoint === '/control-lock/logout' && req.method === 'POST') {
+      const auth = req.headers['authorization'];
+      const token = auth?.startsWith('Bearer ') ? auth.slice(7) : parseCookies(req)['control_lock'];
+      if (token) state.controlLockTokens.delete(token);
+      res.setHeader('Set-Cookie', 'control_lock=; Path=/; SameSite=Lax; Max-Age=0');
+      jsonResponse(res, 200, { message: 'Logged out' });
+      return;
+    }
+
     // POST /control-lock/disable
     if (endpoint === '/control-lock/disable' && req.method === 'POST') {
-      if (!checkControlLockAuth(req, res)) return;
+      // A session, or somebody at the board (D-51).
+      if (!presenceWindowOpen(req) && !checkControlLockAuth(req, res)) return;
       state.controlLockPassword = null;
       state.controlLockTokens.clear();
       jsonResponse(res, 200, { message: 'Control lock off - anyone on the network can operate the device again' });
@@ -1771,6 +1910,8 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
           id: BANK_LETTERS[index],
           gpio: bank.gpio,
           padLevel: padLevel(index),
+          drive: bank.drive ?? 'level',
+          shown: state.bankShown[index] ?? false,
           name: bank.name,
         })),
         controlLockEnabled: isControlLockOn(),
@@ -1792,10 +1933,8 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
     //
     // The configuration window and nothing else - notably NOT the control
     // lock, which is write protection and irrelevant to a read.
-    // `hardwareWritable` rather
-    // than `configWindowOpen` because the firmware's `config_window_open()` is
-    // held shut by a run, and the two must agree about a device that would
-    // refuse.
+    // `hardwareWritable`, as the firmware's `config_window_open(token)`: held
+    // shut by a run, and open only for the client the presses chose (D-52).
     //
     // The body is an *empty* archive - the 22-byte end-of-central-directory
     // record and nothing else, which is a real zip every reader accepts.
@@ -1803,12 +1942,8 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
     // Reimplementing the entry layout here would be a second copy of a format
     // whose real test is firmware/host_test/test_zip_writer.
     if (endpoint === '/diagnostics/bundle' && req.method === 'GET') {
-      if (!hardwareWritable()) {
-        problemResponse(
-          res,
-          '/problems/hardware_config_window_closed',
-          'Press the BOOT button on the device (marked BOOT or FLASH) three times within ten seconds to open a five-minute configuration window, then try again.',
-        );
+      if (!hardwareWritable(req)) {
+        problemResponse(res, '/problems/hardware_config_window_closed', OPEN_WINDOW_HINT);
         return;
       }
 
@@ -1869,7 +2004,11 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
         if (value === 'false' || value === '0') return false;
         return fallback;
       };
-      const outcome = restoreArchive(upload.content, { hardware: flag('hardware', true), name: flag('name', false) });
+      const outcome = restoreArchive(upload.content, {
+        hardware: flag('hardware', true),
+        name: flag('name', false),
+        windowOpen: hardwareWritable(req),
+      });
       if ('problem' in outcome) {
         problemResponse(res, outcome.problem.type, outcome.problem.detail);
         return;
@@ -1891,11 +2030,11 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
         // "differs from the defaults", not "a key was written" - saving a
         // value equal to its default leaves nothing for a reset to undo.
         overridden: JSON.stringify(savedHardware) !== JSON.stringify(HARDWARE_DEFAULTS),
-        // Mirrors the firmware: one meaning, "would a PUT be accepted now", so
-        // a run closes the window and the app hides Expert mode.
+        // Mirrors the firmware: one meaning, "would a PUT from this client be
+        // accepted now", so a run closes the window and the app hides Expert mode.
         writeWindow: {
-          open: hardwareWritable(),
-          remainingSeconds: hardwareWritable() ? 300 : 0,
+          open: hardwareWritable(req),
+          remainingSeconds: hardwareWritable(req) ? windowStatus(windowToken(req)).remainingSeconds : 0,
         },
         restartRequired: JSON.stringify(activeHardware) !== JSON.stringify(savedHardware),
       };
@@ -1908,7 +2047,7 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
       // Absent fields keep what is stored. A body that is not an object, or
       // that names `targetsShownAtBoot`, is refused ahead of the guards; a bad
       // bank after them, in the firmware's order.
-      const shape = parseHardwarePatch(parseJsonObject(await parseBody(req)));
+      const shape = parseHardwarePatch(parseJsonObject(await parseBody(req)), savedHardware.banks);
       if ('type' in shape && !shape.ofBanks) {
         problemResponse(res, shape.type, shape.detail);
         return;
@@ -1926,7 +2065,7 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
 
       // Expert mode is a place, not a per-field rule: the whole endpoint is
       // behind the window, hostname included.
-      if (!configWindowOpen) {
+      if (!hardwareWritable(req)) {
         problemResponse(res, '/problems/hardware_config_window_closed', OPEN_WINDOW_HINT);
         return;
       }
@@ -1966,12 +2105,8 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
         );
         return;
       }
-      if (!configWindowOpen) {
-        problemResponse(
-          res,
-          '/problems/hardware_config_window_closed',
-          'Press the BOOT button on the device (marked BOOT or FLASH) three times within ten seconds to open a five-minute configuration window, then try again.',
-        );
+      if (!hardwareWritable(req)) {
+        problemResponse(res, '/problems/hardware_config_window_closed', OPEN_WINDOW_HINT);
         return;
       }
       savedHardware = { ...HARDWARE_DEFAULTS };
@@ -2006,12 +2141,8 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
         );
         return;
       }
-      if (!hardwareWritable()) {
-        problemResponse(
-          res,
-          '/problems/hardware_config_window_closed',
-          'Press the BOOT button on the device (marked BOOT or FLASH) three times within ten seconds to open a five-minute configuration window, then try again.',
-        );
+      if (!hardwareWritable(req)) {
+        problemResponse(res, '/problems/hardware_config_window_closed', OPEN_WINDOW_HINT);
         return;
       }
       jsonResponse(res, 200, { networks: wifiNetworks });
@@ -2054,12 +2185,8 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
         );
         return;
       }
-      if (!configWindowOpen) {
-        problemResponse(
-          res,
-          '/problems/hardware_config_window_closed',
-          'Press the BOOT button on the device (marked BOOT or FLASH) three times within ten seconds to open a five-minute configuration window, then try again.',
-        );
+      if (!hardwareWritable(req)) {
+        problemResponse(res, '/problems/hardware_config_window_closed', OPEN_WINDOW_HINT);
         return;
       }
 
@@ -2804,8 +2931,17 @@ export function createMockServer(options: MockServerOptions = {}): MockServer {
       boot();
     },
 
-    setConfigWindow(open: boolean): void {
-      configWindowOpen = open;
+    pressBoot(): Press {
+      if (!hasButton) throw new Error('pressBoot() needs a mock seeded with `button: true`');
+      const outcome = configWindow.press(clock.now());
+      pressOutcomes++;
+      broadcastConfigWindowIfChanged();
+      return outcome;
+    },
+
+    closeConfigWindow(): void {
+      configWindow.reset();
+      broadcastConfigWindowIfChanged();
     },
 
     listen(): Promise<number> {

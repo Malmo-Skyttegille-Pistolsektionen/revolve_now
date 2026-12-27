@@ -13,8 +13,6 @@
 
 namespace rt {
 
-// An optional pin that is not driven at all.
-constexpr int32_t kPinUnused = -1;
 constexpr int32_t kI2sPinUnused = kPinUnused;
 
 // The configuration a device can be given without rebuilding it (#144).
@@ -122,6 +120,7 @@ enum class ConfigRefusal {
   kBankCountOutOfRange,
   kBankNameTooLong,
   kNoNetwork,
+  kPulseOutOfRange,
 };
 
 // A DNS label is 63 octets; mDNS is no more generous. The setup AP appends
@@ -154,14 +153,14 @@ constexpr int32_t kMaxWifiRetries = 60;
 // target that does not move, it is a device that stops booting and needs a
 // cable. 22..25 do not exist on the ESP32-S3 at all.
 //
-// 35..37 (the octal PSRAM's data lines on the N16R8) and 43/44 (UART0, the
+// 33..37 (the octal PSRAM's data lines on the N16R8) and 43/44 (UART0, the
 // serial console) are refused for the reasons D-41 records.
 //
 // Refused rather than warned about: the recovery from getting this wrong is a
 // USB cable and a reflash, which is exactly what configurability was supposed
 // to remove.
 inline bool gpio_is_reserved(int32_t gpio) {
-  return (gpio >= 22 && gpio <= 25) || (gpio >= 26 && gpio <= 32) || (gpio >= 35 && gpio <= 37) ||
+  return (gpio >= 22 && gpio <= 25) || (gpio >= 26 && gpio <= 32) || (gpio >= 33 && gpio <= 37) ||
          gpio == 43 || gpio == 44;
 }
 
@@ -205,6 +204,7 @@ ConfigRefusal validate_hostname(const std::string &hostname);
 // What a refusal was about, where the enum alone cannot say. Only
 // `kPinCollision` fills it in, and only when both sides are banks: with eight
 // of them, "two of these are on the same GPIO" no longer identifies which two.
+// Both sides naming the same bank means a latching bank's show and hide pins.
 struct ValidationDetail {
   static constexpr size_t kNoBank = static_cast<size_t>(-1);
 

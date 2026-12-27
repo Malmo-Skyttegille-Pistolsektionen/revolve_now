@@ -83,6 +83,12 @@ jobs:
 
       - uses: ./.github/actions/setup-git-cliff
 
+      # The org default, so every repo in the org groups release notes alike.
+      - name: Fetch the org's cliff.toml
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY_OWNER}/.github/main/.github/cliff.toml" \
+            -o "$RUNNER_TEMP/cliff.toml"
+
       # Shape-checks the input before anything else looks at it. Empty passes -
       # that is the "auto-detect" case, resolved below.
       - uses: ./.github/actions/check-version
@@ -162,7 +168,7 @@ jobs:
             # passed with `force`, not an inferred one.
             AUTO="0.1.0"
           else
-            AUTO="$(git-cliff --config .github/cliff.toml --bumped-version)"
+            AUTO="$(git-cliff --config "$RUNNER_TEMP/cliff.toml" --bumped-version)"
           fi
 
           if [ -z "$REQUESTED" ]; then
@@ -233,9 +239,9 @@ jobs:
       - name: Generate the release notes
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: git-cliff --config .github/cliff.toml --latest --unreleased --strip all --output NOTES.md
+        run: git-cliff --config "$RUNNER_TEMP/cliff.toml" --latest --unreleased --strip all --output NOTES.md
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: release-notes
           path: NOTES.md
@@ -367,7 +373,7 @@ jobs:
     # Node inside the IDF container rather than two jobs handing a `dist` over:
     # The espressif/idf image is Ubuntu 24.04 and setup-node installs into it
     # happily, which is exactly what webapp-e2e.yml already does.
-    container: espressif/idf:v6.1@sha256:81893c71bb5e570088901f21def8684c25cd2a9020281bd01b843a7655edb18c
+    container: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
     # Inside a container a step's default shell is `sh`, which rejects `pipefail`.
     defaults:
       run:
@@ -399,7 +405,7 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag -a -m "$VERSION" "$VERSION"
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: webapp/package.json
           cache: npm
@@ -509,7 +515,7 @@ jobs:
           cat SHA256SUMS.txt
           echo "sha256=$(sha256sum revolve_now.bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: release-assets
           path: firmware/release
@@ -531,11 +537,11 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - uses: actions/download-artifact@v8.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: release-notes
 
-      - uses: actions/download-artifact@v8.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: release-assets
           path: release

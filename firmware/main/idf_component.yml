@@ -27,15 +27,15 @@ dependencies:
   # An exact pin here is what makes a mismatch loud: the component manager
   # refuses the build rather than quietly using whichever IDF is on the
   # machine. Renovate watches all three (.github/renovate.json5).
-  idf: "6.1"
+  idf: "6.1.1"
   # LittleFS for the `userdata` partition: uploads, and nothing else since
   # #227. Chosen over SPIFFS for real directory support - the shipped and
   # uploaded trees are separate directories, and that separation is what makes
   # a program read-only or not.
-  joltwallet/littlefs: "1.22.3"
+  joltwallet/littlefs: "1.23.4"
   # The onboard WS2812 on the ESP32-S3-DevKitC-1.
-  espressif/led_strip: "3.0.3"
+  espressif/led_strip: "3.1.1"
   # http://revolve-now.local, so the webapp does not need the DHCP lease.
-  espressif/mdns: "1.14.0"
+  espressif/mdns: "1.16.1"
   # The W5500 SPI Ethernet driver (#262). It left esp_eth core in IDF 6.
-  espressif/w5500: "2.0.0"
+  espressif/w5500: "2.0.1"

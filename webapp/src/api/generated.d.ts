@@ -87,7 +87,9 @@ export interface paths {
          *     endpoint's gate is about. What has to be established is that whoever is
          *     collecting it is *standing at the board*, so the gate is the
          *     **configuration window**: three presses of the device's BOOT button
-         *     within ten seconds, the same gesture that reveals Expert mode. A
+         *     within ten seconds, the same gesture that reveals Expert mode, opening
+         *     the window for the one client that asked for it (D-52). Another client
+         *     on the network cannot use it. A
          *     running program holds that window shut, so a bundle cannot be pulled
          *     out from under a sequence that is driving targets.
          *
@@ -110,6 +112,59 @@ export interface paths {
         get: operations["getDiagnosticsBundle"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config-window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where this client stands with the configuration window
+         * @description Answered for the token in `X-Config-Window`, or for no token. Public:
+         *     it says whether *this* client holds the window, and otherwise only
+         *     what the `configWindow` event already tells everyone - whether a
+         *     window is open for somebody.
+         */
+        get: operations["getConfigWindow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config-window/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for the configuration window
+         * @description Starts a request that three presses of BOOT, within two minutes, turn
+         *     into an open window for this client (D-52). No body. Not behind the
+         *     control lock: asking proves nothing, the presses do.
+         *
+         *     Send the token already held in `X-Config-Window` to ask again without
+         *     becoming a second request - to keep waiting, or to renew an open
+         *     window for another five minutes. Without it every call is a new
+         *     request, and two requests waiting together make the presses a
+         *     conflict.
+         *
+         *     On a build without a button the answer is `open` at once.
+         */
+        post: operations["requestConfigWindow"];
         delete?: never;
         options?: never;
         head?: never;
@@ -147,6 +202,13 @@ export interface paths {
          * @description Sets the password — any non-empty string, chosen by this call — and
          *     returns the first session token. Refused while the lock is already
          *     on: log in or disable it first.
+         *
+         *     The lock persists across restarts, so this needs the configuration
+         *     window: three presses of the BOOT button, proof that whoever sets the
+         *     password is at the board. Unlike `PUT /config/hardware`, a running
+         *     program does not hold it shut — locking the device mid-run is
+         *     reasonable. A build without a button, and the QEMU profile, skip the
+         *     check, because they cannot open the window at all.
          */
         post: operations["enableControlLockMode"];
         delete?: never;
@@ -210,9 +272,14 @@ export interface paths {
         put?: never;
         /**
          * Turn the control lock off
-         * @description Clears the password and invalidates every issued token. Note this
-         *     turns protection *off* — every endpoint becomes writable by anyone on
-         *     the network again. It is not "log out"; see `/control-lock/logout`.
+         * @description Clears the stored password and invalidates every issued token. Note
+         *     this turns protection *off* — every endpoint becomes writable by anyone
+         *     on the network again. It is not "log out"; see `/control-lock/logout`.
+         *
+         *     Accepted with a session, or without one while the configuration window
+         *     is open: somebody at the board can always turn the lock off, which is
+         *     the way back from a forgotten password now that a restart is not. A
+         *     build without a button has no such way, and needs a session.
          */
         post: operations["disableControlLockMode"];
         delete?: never;
@@ -583,7 +650,7 @@ export interface paths {
          *     whose recovery needs a USB cable:
          *
          *     - a GPIO outside 0–48, or one absent from this chip (22–25)
-         *     - a GPIO wired to the module's own flash or PSRAM (26–32, and 35–37 on
+         *     - a GPIO wired to the module's own flash or PSRAM (26–32, and 33–37 on
          *       this board's octal PSRAM), which stops the device booting rather than
          *       merely failing to drive a target
          *     - a GPIO carrying the serial console on UART0 (43–44), which would
@@ -878,8 +945,8 @@ export interface paths {
          *     is assigned. Every failure path removes the staging file, so a
          *     repeated failed upload cannot fill the partition.
          *
-         *     Accepted audio is RIFF/WAVE with a non-zero sample rate and a
-         *     non-empty `data` chunk, in one of two encodings: PCM (format tag 1),
+         *     Accepted audio is RIFF/WAVE with a sample rate from 8 to 192 kHz and
+         *     a non-empty `data` chunk, in one of two encodings: PCM (format tag 1),
          *     16-bit, mono or stereo; or IMA ADPCM (format tag `0x11`), 4-bit, mono,
          *     with a block of 5 to 512 bytes - the encoding of the shipped clips,
          *     and what the web app converts other formats to before uploading.
@@ -1113,15 +1180,38 @@ export interface components {
         };
         /**
          * Format: int32
-         * @description The GPIO driving a target bank's circuit. 22-25 do not exist on this chip, 26-32 are the module's own flash and PSRAM, 35-37 are the octal PSRAM's extra data lines on the modules we ship, and 43-44 are the UART0 console; all are refused, because driving one stops the device booting — or takes away the way back from a bad configuration — rather than merely failing to move a target. Every bank needs its own, distinct from the LED's and the audio pins.
+         * @description The GPIO driving a target bank's circuit. 22-25 do not exist on this chip, 26-32 are the module's own flash and PSRAM, 33-37 are the octal PSRAM's extra data lines on the modules we ship, and 43-44 are the UART0 console; all are refused, because driving one stops the device booting — or takes away the way back from a bad configuration — rather than merely failing to move a target. Every bank needs its own, distinct from the LED's and the audio pins.
          */
         TargetBankGpio: number;
-        /** @description Whether a low level shows a target bank. Per bank, not per device: the de-energised state of each bank's wiring is what has to be its resting state. The prototype drives a BC547B whose low state opens the connection; a board that buffers or inverts the signal wants `false`. */
+        /** @description Whether a low level is the active one. On a `level` bank that is the level that shows it; on a `latching` bank it is the pulse level. Per bank, not per device: the de-energised state of each bank's wiring is what has to be its resting state. The prototype drives a BC547B whose low state opens the connection; a board that buffers or inverts the signal wants `false`. */
         TargetBankActiveLow: boolean;
-        /** @description One independently driven target group: one GPIO, one polarity, one name. Which letter it answers to is its position in `banks`, not anything stored here. */
+        /**
+         * @description How a bank's pins move its targets.
+         *
+         *     - **`level`** — `gpio` is held at the shown or hidden level for as long
+         *       as the state lasts.
+         *     - **`latching`** — a latching relay: `gpio` is pulsed to show the bank
+         *       and `hideGpio` to hide it, each for `pulseMs`. Between pulses both
+         *       rest at the inactive level. The relay cannot be read back, so at
+         *       boot the device sends the pulse for its boot state.
+         * @enum {string}
+         */
+        TargetBankDrive: "level" | "latching";
+        /** @description One independently driven target group: its pins, one polarity, one name. Which letter it answers to is its position in `banks`, not anything stored here. */
         TargetBank: {
             gpio: components["schemas"]["TargetBankGpio"];
             activeLow: components["schemas"]["TargetBankActiveLow"];
+            drive?: components["schemas"]["TargetBankDrive"];
+            /**
+             * Format: int32
+             * @description A `latching` bank's hide pin, checked like `gpio` and distinct from every other pin in use, this bank's `gpio` included. A `level` bank never drives it, so there it is only range-checked; -1 when unset. Omitted from a request, a bank keeps the value it had.
+             */
+            hideGpio?: number;
+            /**
+             * Format: int32
+             * @description How long a `latching` bank's pulse lasts, in milliseconds. Default 100. Omitted from a request, a bank keeps the value it had.
+             */
+            pulseMs?: number;
             /** @description What operators call this bank — `Vänster`, `Bana 3`. Display only, and may be empty, in which case a client shows the letter alone. It lives in the hardware configuration and never in a program, so renaming a bank cannot re-aim one. */
             name: string;
         };
@@ -1258,7 +1348,38 @@ export interface components {
             ethRstGpio: number;
         };
         /**
-         * @description Whether the device is currently accepting hardware configuration.
+         * @description - `closed` — this client holds nothing, and no window is open.
+         *     - `pending` — its request is waiting for three presses of BOOT.
+         *     - `open` — it holds the open window.
+         *     - `conflict` — the presses found more than one request waiting and
+         *       opened the window for nobody. Ask again, from one device only.
+         *       Reported for two minutes.
+         *     - `elsewhere` — a window is open, for another client.
+         *
+         *     A running program holds the window shut, so while one runs `open` and
+         *     `elsewhere` read `closed`.
+         * @enum {string}
+         */
+        ConfigWindowState: "closed" | "pending" | "open" | "conflict" | "elsewhere";
+        ConfigWindowStatus: {
+            state: components["schemas"]["ConfigWindowState"];
+            /**
+             * Format: int32
+             * @description Seconds left of the window while `open`, of the request while `pending`, otherwise 0.
+             */
+            remainingSeconds: number;
+        };
+        ConfigWindowRequest: {
+            /** @description 32 hex characters (16 random bytes). Send it as `X-Config-Window`. Not the control lock's token, and not interchangeable with it. */
+            token: string;
+            state: components["schemas"]["ConfigWindowState"];
+            /** Format: int32 */
+            remainingSeconds: number;
+        };
+        /**
+         * @description Whether the device is currently accepting hardware configuration from
+         *     the client asking, which is the one whose `X-Config-Window` token
+         *     holds the window (D-52).
          *
          *     Guarded by a button press rather than a password. The threat is an
          *     accident - somebody editing a GPIO because it looked interesting - and
@@ -1276,9 +1397,9 @@ export interface components {
          */
         ConfigWriteWindow: {
             /**
-             * @description Whether `PUT /config/hardware` would be accepted right now. One
-             *     meaning, so a client can hide the settings entirely rather than
-             *     offer a form that cannot save.
+             * @description Whether `PUT /config/hardware` from this client would be accepted
+             *     right now. One meaning, so a client can hide the settings entirely
+             *     rather than offer a form that cannot save.
              *
              *     False **while a program is running**, as well as when nobody has
              *     pressed the button. Reconfiguring the machine and operating it are
@@ -1504,7 +1625,7 @@ export interface components {
              *     `program_invalid` `backend_issue` code in `asyncapi.yaml`.
              * @enum {string}
              */
-            type: "/problems/control_lock_credentials_required" | "/problems/invalid_password" | "/problems/route_not_found" | "/problems/program_not_found" | "/problems/audio_not_found" | "/problems/control_lock_already_enabled" | "/problems/control_lock_not_enabled" | "/problems/no_program_loaded" | "/problems/program_not_running" | "/problems/program_running" | "/problems/program_loaded" | "/problems/wifi_unavailable" | "/problems/start_program_mismatch" | "/problems/skip_program_mismatch" | "/problems/program_readonly" | "/problems/audio_readonly" | "/problems/audio_in_use" | "/problems/audio_playing" | "/problems/program_banks_unavailable" | "/problems/ota_image_refused" | "/problems/restart_pending" | "/problems/program_invalid" | "/problems/program_id_mismatch" | "/problems/series_index_invalid" | "/problems/start_id_required" | "/problems/skip_id_required" | "/problems/hardware_config_invalid" | "/problems/hardware_config_serial_only" | "/problems/hardware_config_window_closed" | "/problems/wifi_credentials_invalid" | "/problems/bank_unavailable" | "/problems/backup_invalid" | "/problems/upload_missing_file" | "/problems/upload_missing_title" | "/problems/audio_format_unsupported" | "/problems/program_store_failed" | "/problems/audio_store_failed" | "/problems/wifi_store_failed" | "/problems/restart_failed" | "/problems/ota_write_failed";
+            type: "/problems/control_lock_credentials_required" | "/problems/invalid_password" | "/problems/origin_not_allowed" | "/problems/host_not_allowed" | "/problems/route_not_found" | "/problems/program_not_found" | "/problems/audio_not_found" | "/problems/control_lock_already_enabled" | "/problems/control_lock_not_enabled" | "/problems/no_program_loaded" | "/problems/program_not_running" | "/problems/program_running" | "/problems/program_loaded" | "/problems/wifi_unavailable" | "/problems/start_program_mismatch" | "/problems/skip_program_mismatch" | "/problems/program_readonly" | "/problems/audio_readonly" | "/problems/audio_in_use" | "/problems/audio_playing" | "/problems/program_banks_unavailable" | "/problems/ota_image_refused" | "/problems/restart_pending" | "/problems/program_invalid" | "/problems/program_id_mismatch" | "/problems/series_index_invalid" | "/problems/start_id_required" | "/problems/skip_id_required" | "/problems/hardware_config_invalid" | "/problems/hardware_config_serial_only" | "/problems/hardware_config_window_closed" | "/problems/config_window_busy" | "/problems/wifi_credentials_invalid" | "/problems/bank_unavailable" | "/problems/backup_invalid" | "/problems/upload_missing_file" | "/problems/upload_missing_title" | "/problems/audio_format_unsupported" | "/problems/program_store_failed" | "/problems/audio_store_failed" | "/problems/wifi_store_failed" | "/problems/restart_failed" | "/problems/ota_write_failed" | "/problems/control_lock_store_failed";
             /**
              * @description A short summary of the type, identical for every occurrence of it. Not for display — it does not describe this occurrence.
              * @example Program is read-only
@@ -1788,8 +1909,11 @@ export interface components {
                 id: components["schemas"]["BankLetter"];
                 /** @description The GPIO this bank drives. */
                 gpio: number;
-                /** @description The level actually on that pad. */
+                /** @description The level actually on that pad. On a `latching` bank this is the show pin, which rests released between pulses, so it says nothing about the targets — read `shown` instead. */
                 padLevel: number;
+                drive?: components["schemas"]["TargetBankDrive"];
+                /** @description What the device last told this bank. Remembered, not read: the only state a `latching` bank has, since the relay cannot be read back. Optional: firmware from before latching banks omits it, and `drive`. */
+                shown?: boolean;
                 /** @description The bank's configured name, possibly empty. */
                 name: string;
             }[];
@@ -1902,6 +2026,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+        ConfigWindowToken: string;
         /** @description Program id. Must be a plain decimal integer within `int32`; anything else is a `404` rather than being read as id 0. */
         ProgramId: number;
         /** @description Audio clip id. Must be a plain decimal integer within `int32`. */
@@ -1975,7 +2101,10 @@ export interface operations {
     getDiagnosticsBundle: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -1993,9 +2122,9 @@ export interface operations {
                 };
             };
             /**
-             * @description `/problems/hardware_config_window_closed` — nobody has completed
-             *     the three-press sequence recently, so the configuration window is
-             *     shut, or a program is running. The same refusal, from the same
+             * @description `/problems/hardware_config_window_closed` — this request does
+             *     not carry a token that holds the configuration window (D-52), or no
+             *     window is open, or a program is running. The same refusal, from the same
              *     window, as `PUT /config/hardware`: one window, one problem type,
              *     whichever endpoint it is guarding.
              *
@@ -2003,6 +2132,58 @@ export interface operations {
              *     here is gated on the control lock.
              */
             403: components["responses"]["Problem"];
+        };
+    };
+    getConfigWindow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This client's standing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigWindowStatus"];
+                };
+            };
+        };
+    };
+    requestConfigWindow: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request, waiting for the presses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigWindowRequest"];
+                };
+            };
+            /**
+             * @description - `/problems/config_window_busy` — four requests are already
+             *       waiting. They are never pushed out to make room, because that
+             *       would let a flood of requests leave its own as the only one.
+             */
+            409: components["responses"]["Problem"];
         };
     };
     getControlLockStatus: {
@@ -2030,7 +2211,10 @@ export interface operations {
     enableControlLockMode: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2047,10 +2231,22 @@ export interface operations {
              */
             401: components["responses"]["Problem"];
             /**
+             * @description - `/problems/hardware_config_window_closed` — this request does
+             *       not hold the configuration window (D-52). The same type, from the same
+             *       window, as `PUT /config/hardware`.
+             */
+            403: components["responses"]["Problem"];
+            /**
              * @description - `/problems/control_lock_already_enabled` — log in or disable it
              *       first.
              */
             409: components["responses"]["Problem"];
+            /**
+             * @description - `/problems/control_lock_store_failed` — the password could not be
+             *       stored, so the lock was left off rather than on until the next
+             *       restart.
+             */
+            500: components["responses"]["Problem"];
         };
     };
     loginControlLockMode: {
@@ -2101,7 +2297,10 @@ export interface operations {
     disableControlLockMode: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2117,6 +2316,12 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            /**
+             * @description - `/problems/control_lock_store_failed` — the stored password could
+             *       not be cleared, so the lock was left on rather than off until the
+             *       next restart.
+             */
+            500: components["responses"]["Problem"];
         };
     };
     listPrograms: {
@@ -2566,7 +2771,10 @@ export interface operations {
     getHardwareConfig: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2586,7 +2794,10 @@ export interface operations {
     putHardwareConfig: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2615,9 +2826,9 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Unauthorized"];
             /**
-             * @description `/problems/hardware_config_window_closed` — nobody has completed
-             *     the three-press sequence recently, so the configuration window is
-             *     shut.
+             * @description `/problems/hardware_config_window_closed` — this request does
+             *     not carry a token that holds the configuration window (D-52), or no
+             *     window is open.
              *
              *     Separate from 401, which is about the control lock: this is not a
              *     question of who you are but of whether somebody is standing at the
@@ -2638,7 +2849,10 @@ export interface operations {
     resetHardwareConfig: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2690,7 +2904,10 @@ export interface operations {
     putWifiCredentials: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -2717,9 +2934,9 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Unauthorized"];
             /**
-             * @description `/problems/hardware_config_window_closed` — nobody has completed
-             *     the three-press sequence recently, so the configuration window is
-             *     shut. The same window and the same problem type as
+             * @description `/problems/hardware_config_window_closed` — this request does
+             *     not carry a token that holds the configuration window (D-52), or no
+             *     window is open. The same window and the same problem type as
              *     `PUT /config/hardware` and `GET /diagnostics/bundle`: one window,
              *     one type, whichever endpoint it is guarding.
              */
@@ -2745,7 +2962,10 @@ export interface operations {
     getWifiNetworks: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -3085,7 +3305,10 @@ export interface operations {
                 /** @description Restore the hostname and display name as well. Ignored when `hardware` is `false`. */
                 name?: boolean;
             };
-            header?: never;
+            header?: {
+                /** @description The token from `POST /config-window/request`, once three presses of BOOT have opened the window for it (D-52). Without it, or with a token that does not hold the window, a guarded call is refused as if the window were shut. */
+                "X-Config-Window"?: components["parameters"]["ConfigWindowToken"];
+            };
             path?: never;
             cookie?: never;
         };

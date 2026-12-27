@@ -403,6 +403,16 @@ describe('program storage', () => {
       ['events not a list', { title: 'Typed', series: [{ name: 'Serie 1', events: {} }] }],
       ['series not a list', { title: 'Typed', series: 'x' }],
       ['series entry not an object', { title: 'Typed', series: [5] }],
+      // The shape ceilings in rt_logic/program.h.
+      ['nine audio ids', withEvent({ duration: 1000, audio_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9] })],
+      [
+        '129 events',
+        { title: 'Typed', series: [{ name: 'Serie 1', events: Array.from({ length: 129 }, () => ({ duration: 1 })) }] },
+      ],
+      [
+        '65 series',
+        { title: 'Typed', series: Array.from({ length: 65 }, () => ({ name: 's', events: [{ duration: 1 }] })) },
+      ],
     ];
     for (const [name, body] of refused) {
       expect((await upload(body)).status, name).toBe(400);
@@ -815,6 +825,51 @@ describe('hardware configuration', () => {
       ).status,
     ).toBe(401);
     expect((await api('/config/hardware/reset', { method: 'POST' })).status).toBe(401);
+  });
+});
+
+/**
+ * The configuration window belongs to the client that asked (D-52, #656). QEMU
+ * has a button whose pin reads stuck, so a request waits there and is never
+ * granted - the mock is seeded with a button to match. One request only: the
+ * device keeps it for two minutes, and four waiting would refuse a fifth.
+ */
+describe('the configuration window', () => {
+  setUpTarget({ ...SEED, button: true });
+
+  const asking = (token: string): RequestInit => ({ headers: { 'X-Config-Window': token } });
+
+  it('hands a request a token that waits for the presses, and opens nothing by itself', async () => {
+    const asked = await api('/config-window/request', { method: 'POST' });
+    expect(asked.status).toBe(200);
+    const request = (await asked.json()) as { token: string; state: string; remainingSeconds: number };
+    expect(request.token).toMatch(/^[0-9a-f]{32}$/);
+    expect(request.state).toBe('pending');
+    expect(request.remainingSeconds).toBeGreaterThan(0);
+    expect(request.remainingSeconds).toBeLessThanOrEqual(120);
+
+    // Asking again with it is the same request.
+    const again = (await (
+      await api('/config-window/request', { method: 'POST', ...asking(request.token) })
+    ).json()) as {
+      token: string;
+    };
+    expect(again.token).toBe(request.token);
+
+    expect(((await (await api('/config-window', asking(request.token))).json()) as { state: string }).state).toBe(
+      'pending',
+    );
+    expect(await (await api('/config-window')).json()).toEqual({ state: 'closed', remainingSeconds: 0 });
+
+    // A pending token is not a window.
+    const refused = await api('/config/hardware', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Config-Window': request.token },
+      body: JSON.stringify({ displayName: 'Range A' }),
+    });
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { type: string }).type).toBe('/problems/hardware_config_window_closed');
+    expect((await api('/diagnostics/bundle', asking(request.token))).status).toBe(403);
   });
 });
 

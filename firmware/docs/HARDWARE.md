@@ -56,6 +56,13 @@ stale — the pin numbers beside them are correct, the chip name is not.
 > `targets::init()` is inverted, so the targets face away when they should be
 > face-on (D-31).
 
+**Latching banks** (D-50) are runtime configuration only: Kconfig ships one
+level bank. A latching bank's `gpio` and `hideGpio` both rest released, and
+`targets::init()` pulses the one for the boot state, since the relay kept
+whatever it held at power-off. `level` on the console and `padLevel` read the
+show pin, so for those banks they say nothing; the console prints the last
+command sent instead.
+
 ### Board profiles
 
 `sdkconfig.defaults` is the PoC. The PCB adds `sdkconfig.defaults.pcb-rev1` on
@@ -160,12 +167,12 @@ recovery from getting one wrong is a USB cable and a reflash.
 | 19, 20 | USB Serial/JTAG D-/D+ — the recovery path |
 | 22–25 | Absent from the ESP32-S3 package |
 | 26–32 | In-package SPI flash and PSRAM |
-| **35–37** | The **octal** PSRAM's extra data lines on the N16R8 |
+| **33–37** | The **octal** PSRAM's extra data lines on the N16R8 |
 | **43, 44** | UART0 — the serial console |
 | 46 | Input-only on many modules, so it cannot drive anything |
 
-35–37 are the ones to know about; D-41 records why they were missed. That
-leaves 22 output-capable pins after the stock five (target 5, LED 48, I2S
+33–37 are the ones to know about; D-41 records why they were missed. That
+leaves 20 output-capable pins after the stock five (target 5, LED 48, I2S
 10/11/12) — comfortably more than eight banks need.
 
 Disabling `RT_RGB_LED_ENABLED` or `RT_AUDIO_ENABLED` compiles the driver out
