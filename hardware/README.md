@@ -1,5 +1,10 @@
 # Hardware
 
+> [!IMPORTANT]
+> **The circuit boards are still under development.** Before ordering any on
+> your own, [contact us](https://github.com/Malmo-Skyttegille-Pistolsektionen/revolve_now/issues) to confirm that you don't order something that
+> does not work 100 % yet.
+
 KiCad sources for the Revolve Now boards. Each board is kept at its current
 revision, rev 2; earlier revisions are not in the repository.
 

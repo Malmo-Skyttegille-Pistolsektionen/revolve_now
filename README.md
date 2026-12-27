@@ -12,6 +12,11 @@ over Server-Sent Events, and manages the stored programs and audio.
   <img src="docs/site/img/run-phone.png" width="300" alt="The Run page on a phone, partway through a program">
 </p>
 
+> [!IMPORTANT]
+> **The circuit boards are still under development.** Before ordering any on
+> your own, [contact us](https://github.com/Malmo-Skyttegille-Pistolsektionen/revolve_now/issues) to confirm that you don't order something that
+> does not work 100 % yet.
+
 ## ⚠️ SAFETY WARNING — READ BEFORE INSTALLING OR OPERATING
 
 **This device moves steel on a live firing range, and it moves it on a timer.**
