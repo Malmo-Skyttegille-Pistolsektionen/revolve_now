@@ -46,7 +46,7 @@
 				)
 			)
 			(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
-				(at 3.81 0 0)
+				(at 3.81 -33.782 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -57,7 +57,7 @@
 				)
 			)
 			(property "Description" "USB 2.0-only 16P Type-C Receptacle connector"
-				(at 0 0 0)
+				(at 1.27 -30.734 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(hide yes)
@@ -1054,34 +1054,34 @@
 		)
 	)
 	(junction
+		(at 154.94 78.74)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "0dbf89f8-63f9-4812-898e-bd50341d60b5")
+	)
+	(junction
 		(at 130.81 127)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "7b5cc804-1a4b-4477-91a3-a692e40abc66")
 	)
 	(junction
-		(at 120.65 125.73)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "7f93d94e-ec2e-44fd-a7b1-7b0e3f80fe0c")
-	)
-	(junction
 		(at 140.97 127)
 		(diameter 0)
 		(color 0 0 0 0)
-		(uuid "88df7ef6-3b5c-4f26-a304-a9992503d5cf")
-	)
-	(junction
-		(at 154.94 78.74)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "b516d229-323d-4883-9a6a-5d2d198608d6")
+		(uuid "8c6f391d-fa3f-4d1f-b29f-a4f2a916575f")
 	)
 	(junction
 		(at 134.62 127)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "d24fcc3b-3eb4-4c69-8736-9f649bc1de65")
+	)
+	(junction
+		(at 120.65 127)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "ee3ecc84-2d4c-4ce0-9f8f-4cdb30ce2b77")
 	)
 	(junction
 		(at 153.67 124.46)
@@ -1171,23 +1171,23 @@
 	)
 	(wire
 		(pts
-			(xy 161.29 77.47) (xy 161.29 78.74)
+			(xy 140.97 127) (xy 140.97 128.27)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "21649be3-6bd0-4114-8ba0-a118d8fb7d6a")
+		(uuid "333210a5-e65c-469a-acd3-5e6f9beebd29")
 	)
 	(wire
 		(pts
-			(xy 114.3 125.73) (xy 114.3 128.27)
+			(xy 120.65 127) (xy 120.65 128.27)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "326e2e1d-dd70-48c4-976a-584b5e9db39b")
+		(uuid "352f4c7b-8d93-4a66-8b00-bd667ecba31b")
 	)
 	(wire
 		(pts
@@ -1198,6 +1198,16 @@
 			(type default)
 		)
 		(uuid "3ab6bc15-12e7-4985-aa0e-25f557999a28")
+	)
+	(wire
+		(pts
+			(xy 115.57 127) (xy 120.65 127)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3d2233ee-b609-4b23-9d81-1a0488899414")
 	)
 	(wire
 		(pts
@@ -1231,6 +1241,16 @@
 	)
 	(wire
 		(pts
+			(xy 161.29 78.74) (xy 154.94 78.74)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "739ce66c-aeba-4683-bfba-c8e2bda18e21")
+	)
+	(wire
+		(pts
 			(xy 152.4 86.36) (xy 149.86 86.36)
 		)
 		(stroke
@@ -1261,16 +1281,6 @@
 	)
 	(wire
 		(pts
-			(xy 114.3 125.73) (xy 120.65 125.73)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "8b84ec35-855d-46b6-972b-d0d6d4ce7b1a")
-	)
-	(wire
-		(pts
 			(xy 134.62 116.84) (xy 134.62 127)
 		)
 		(stroke
@@ -1281,6 +1291,26 @@
 	)
 	(wire
 		(pts
+			(xy 115.57 128.27) (xy 115.57 127)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9fba5530-bbb7-422e-b5c1-f1d1d7affa00")
+	)
+	(wire
+		(pts
+			(xy 161.29 77.47) (xy 161.29 78.74)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "adf9d59c-0bbf-4c34-9959-1c2b2c901877")
+	)
+	(wire
+		(pts
 			(xy 153.67 124.46) (xy 153.67 127)
 		)
 		(stroke
@@ -1288,26 +1318,6 @@
 			(type default)
 		)
 		(uuid "aeedde8d-9ab0-4917-bec6-db7f1fcc5a58")
-	)
-	(wire
-		(pts
-			(xy 161.29 78.74) (xy 154.94 78.74)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "b2e8e239-2b39-4945-abbe-8736411d9256")
-	)
-	(wire
-		(pts
-			(xy 120.65 125.73) (xy 120.65 128.27)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "c1995acc-aee1-4bf5-92e8-535edb41ed94")
 	)
 	(wire
 		(pts
@@ -1381,23 +1391,23 @@
 	)
 	(wire
 		(pts
-			(xy 120.65 116.84) (xy 120.65 125.73)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "ee427152-b111-4326-b631-f110eadd874e")
-	)
-	(wire
-		(pts
 			(xy 140.97 127) (xy 153.67 127)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "ef7861a2-3b66-4196-af65-f9e5266a1260")
+		(uuid "e59ca06b-f244-48fb-babb-fede16f4406a")
+	)
+	(wire
+		(pts
+			(xy 120.65 116.84) (xy 120.65 127)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "ee427152-b111-4326-b631-f110eadd874e")
 	)
 	(hierarchical_label "SH"
 		(shape output)
@@ -1431,88 +1441,6 @@
 			(justify right)
 		)
 		(uuid "fdecf9a8-0edd-4f93-a799-a84bfeb32549")
-	)
-	(symbol
-		(lib_id "power:PWR_FLAG")
-		(at 114.3 128.27 180)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "08e8a171-b87e-4c59-b3c1-d1a912d5e423")
-		(property "Reference" "#FLG05"
-			(at 114.3 130.175 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "PWR_FLAG"
-			(at 114.3 133.35 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 114.3 128.27 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 114.3 128.27 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Special symbol for telling ERC where power comes from"
-			(at 114.3 128.27 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "a93886f4-eaca-473b-85d8-959042919050")
-		)
-		(instances
-			(project "revolvenow_controller"
-				(path "/f6e6825c-feea-453b-9887-1eb0e811e83a/0a2fddd8-0b8f-474b-a967-cec399a58d0f"
-					(reference "#FLG06")
-					(unit 1)
-				)
-				(path "/f6e6825c-feea-453b-9887-1eb0e811e83a/5c35d1cd-afcc-4c5c-bac7-cb2a8ed5578e"
-					(reference "#FLG05")
-					(unit 1)
-				)
-			)
-		)
 	)
 	(symbol
 		(lib_id "Device:R")
@@ -1610,8 +1538,8 @@
 		(in_pos_files yes)
 		(dnp no)
 		(fields_autoplaced yes)
-		(uuid "4705a08f-4de7-4ea0-b934-545ea6d49f08")
-		(property "Reference" "#FLG03"
+		(uuid "30290024-405e-4193-ba8f-f6ad6a1cdadb")
+		(property "Reference" "#FLG01"
 			(at 161.29 75.565 0)
 			(hide yes)
 			(show_name no)
@@ -1666,7 +1594,89 @@
 			)
 		)
 		(pin "1"
-			(uuid "cd6d18dd-01ba-4224-9c7f-5c36b6402893")
+			(uuid "1d61170f-fc0b-4d24-9239-b1afbc4de01a")
+		)
+		(instances
+			(project "revolvenow_controller"
+				(path "/f6e6825c-feea-453b-9887-1eb0e811e83a/0a2fddd8-0b8f-474b-a967-cec399a58d0f"
+					(reference "#FLG02")
+					(unit 1)
+				)
+				(path "/f6e6825c-feea-453b-9887-1eb0e811e83a/5c35d1cd-afcc-4c5c-bac7-cb2a8ed5578e"
+					(reference "#FLG01")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:PWR_FLAG")
+		(at 140.97 128.27 180)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "4a41887f-8ab4-46e1-84c5-cfdf48e873fa")
+		(property "Reference" "#FLG03"
+			(at 140.97 130.175 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "PWR_FLAG"
+			(at 140.97 133.35 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 140.97 128.27 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 140.97 128.27 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Special symbol for telling ERC where power comes from"
+			(at 140.97 128.27 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "c0bc0b86-dfc1-49b9-8a1c-792f46801bcb")
 		)
 		(instances
 			(project "revolvenow_controller"
@@ -1676,6 +1686,88 @@
 				)
 				(path "/f6e6825c-feea-453b-9887-1eb0e811e83a/5c35d1cd-afcc-4c5c-bac7-cb2a8ed5578e"
 					(reference "#FLG03")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:PWR_FLAG")
+		(at 115.57 128.27 180)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "8c1fb26d-4c92-4179-8798-61506d9d8f38")
+		(property "Reference" "#FLG05"
+			(at 115.57 130.175 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "PWR_FLAG"
+			(at 115.57 133.1171 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 115.57 128.27 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 115.57 128.27 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Special symbol for telling ERC where power comes from"
+			(at 115.57 128.27 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "3140c4c7-4179-444b-a005-d8eb628346de")
+		)
+		(instances
+			(project "revolvenow_controller"
+				(path "/f6e6825c-feea-453b-9887-1eb0e811e83a/0a2fddd8-0b8f-474b-a967-cec399a58d0f"
+					(reference "#FLG06")
+					(unit 1)
+				)
+				(path "/f6e6825c-feea-453b-9887-1eb0e811e83a/5c35d1cd-afcc-4c5c-bac7-cb2a8ed5578e"
+					(reference "#FLG05")
 					(unit 1)
 				)
 			)
@@ -1937,88 +2029,6 @@
 		)
 	)
 	(symbol
-		(lib_id "power:PWR_FLAG")
-		(at 140.97 127 180)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "f72fe6da-dbf7-425e-a6a7-5755ad5a6761")
-		(property "Reference" "#FLG01"
-			(at 140.97 128.905 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "PWR_FLAG"
-			(at 140.97 132.08 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 140.97 127 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 140.97 127 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Special symbol for telling ERC where power comes from"
-			(at 140.97 127 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "392846ad-6559-46c1-a1e6-4d27119e90ab")
-		)
-		(instances
-			(project "revolvenow_controller"
-				(path "/f6e6825c-feea-453b-9887-1eb0e811e83a/0a2fddd8-0b8f-474b-a967-cec399a58d0f"
-					(reference "#FLG02")
-					(unit 1)
-				)
-				(path "/f6e6825c-feea-453b-9887-1eb0e811e83a/5c35d1cd-afcc-4c5c-bac7-cb2a8ed5578e"
-					(reference "#FLG01")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "Connector:USB_C_Receptacle_USB2.0_16P")
 		(at 134.62 93.98 0)
 		(unit 1)
@@ -2062,7 +2072,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.usb.org/sites/default/files/documents/usb_type-c.zip"
-			(at 138.43 93.98 0)
+			(at 138.43 127.762 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2073,7 +2083,7 @@
 			)
 		)
 		(property "Description" "USB 2.0-only 16P Type-C Receptacle connector"
-			(at 134.62 93.98 0)
+			(at 135.89 124.714 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)

@@ -572,7 +572,7 @@
     "last_paths": {
       "idf": "",
       "netlist": "",
-      "plot": "rev2/gerber/",
+      "plot": "rev3/gerber/",
       "specctra_dsn": "",
       "vrml": ""
     },
@@ -708,7 +708,7 @@
         "uuid": "f6e6825c-feea-453b-9887-1eb0e811e83a"
       }
     ],
-    "used_designators": "#FLG1-6",
+    "used_designators": "",
     "variants": []
   },
   "sheets": [

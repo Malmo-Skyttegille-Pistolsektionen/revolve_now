@@ -39,7 +39,7 @@ Each `J9` pair drives two MOSFETs, so one input switches two outputs:
 | `revolvenow_controller.kicad_pro` | The KiCad project. Open this one, in KiCad 10 |
 | `revolvenow_controller.kicad_sch` | Root schematic: the Controller sheet, and `power1.kicad_sch` and `output1.kicad_sch` each used twice, once per half |
 | `revolvenow_controller.kicad_pcb` | The board |
-| `fab/rev2/` | What was sent to the fab, described in the [hardware README](../README.md#fabrication-output) |
+| `fab/rev3/` | What was sent to the fab, described in the [hardware README](../README.md#fabrication-output) |
 
 Footprints from the shared library come from [`../lib/`](../lib/) through
 `fp-lib-table`.
