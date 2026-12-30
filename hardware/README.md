@@ -12,6 +12,7 @@ revision; earlier revisions are not in the repository.
 |---|---|---|
 | [`main/`](main/README.md) | Main board: ESP32-S3, target outputs, trigger inputs, Ethernet, audio | `revolvenow_main.kicad_pro` |
 | [`controller/`](controller/README.md) | Controller board (the relay box): eight MOSFETs that switch the target outputs, no microcontroller | `revolvenow_controller.kicad_pro` |
+| [`pcba/`](pcba/SOURCING.md) | Parts for a factory-assembled main board. Untested, and not ready to order | — |
 | [`lib/`](lib/) | Symbols, footprints and logos shared by the boards | — |
 
 ## Opening a project

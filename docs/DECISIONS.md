@@ -2114,6 +2114,34 @@ window* (D-39's gate) — it would make the backup a file to guard, for no gain
 on the board that needs it. *Replace-all restore* — deleting what is on a board
 to make it a copy is a step nobody should take by uploading a file.
 
+## D-49 — A second board line, "PCBA", built for full JLCPCB assembly from verified parts *(Decided 2026-10-06, updated 2026-12-27 for main board rev 2)*
+
+**Decision:** the club also wants a main board that JLCPCB can deliver fully
+assembled: every part an in-stock LCSC number, every footprint one that part's
+drawing confirms. It is the hand-built main board (`hardware/main/`, rev 2)
+with only the changes sourcing forces; those live in `hardware/pcba/`. The
+hand-built board stays its designer's to revise.
+
+**What rev 2 settled:** the FT232RL is gone in favour of native USB, and the
+status LED is a single WS2812B behind a 74AHCT1G125, so the planned APA102
+replacement is moot. The Pulse J0026D21BNL Ethernet jack is now stocked at
+LCSC, so it stays; the HanRun HR911105A is the fallback.
+
+**Still needs a change or an answer:** the output and trigger jack footprint
+matches no jack checked so far. `hardware/pcba/SOURCING.md` lists this and the
+other open parts.
+
+**Nothing goes into the design unverified.** A part is verified only once its
+datasheet or drawing has been read; a value nobody can source is left open
+rather than guessed.
+
+**Why fully assembled:** the club has three boards and no one whose job is
+soldering 0603 parts. A board that arrives working is the only one that gets
+built more than once.
+
+**Rejected:** *a separate redesign with its own schematic* — rev 2 already
+fixes the faults that made rev 1 impossible to order as drawn.
+
 ## D-50 — A bank is level-driven or a pulsed latching relay, chosen per bank *(Decided 2026-10-27)*
 
 **Decision:** each bank has a `drive` (#636). `level`, the default and every
