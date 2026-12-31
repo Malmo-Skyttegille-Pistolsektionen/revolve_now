@@ -26,7 +26,7 @@
   },
   "dependencies": {
     "@noble/hashes": "2.5.1",
-    "@tanstack/react-query": "5.108.11",
+    "@tanstack/react-query": "5.109.0",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-store": "0.11.4",
     "clsx": "2.1.1",
